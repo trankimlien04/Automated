@@ -3,18 +3,33 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   FileSpreadsheet, Search, RefreshCw, Download, Filter,
-  BookOpen, Calendar, Clock, AlertTriangle, CheckCircle2, Inbox, Image as ImageIcon, Eye, QrCode
+  BookOpen, Calendar, Clock, AlertTriangle, CheckCircle2, Inbox, Image as ImageIcon, Eye, QrCode,
+  AlertOctagon, User, Phone, MapPin, Check, History, MessageSquare, ArrowRight, ShieldCheck, XCircle
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import api from "@/services/api";
 import { toast } from "sonner";
+import { useConfirm } from "@/hooks/use-confirm";
 import { BookDropAuditModal } from "@/components/book-drop-audit-modal";
 import { ExitPassModal } from "@/components/exit-pass-modal";
 import { ReturnSlipModal, type ReturnSlipData } from "@/components/return-slip-modal";
+
+const parseProofImages = (raw: any): string[] => {
+  if (!raw) return [];
+  const s = String(raw).trim();
+  if (s.startsWith("[") && s.endsWith("]")) {
+    try {
+      const arr = JSON.parse(s);
+      if (Array.isArray(arr)) return arr.filter(Boolean);
+    } catch {}
+  }
+  return [s].filter(Boolean);
+};
 
 interface Transaction {
   id: number;
@@ -50,17 +65,28 @@ interface Transaction {
 }
 
 export function CirculationHistoryView() {
+  const { confirm, ConfirmDialogComponent } = useConfirm();
   const [history, setHistory] = useState<Transaction[]>([]);
   const [borrowSlips, setBorrowSlips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "borrowing" | "overdue" | "returned" | "drop_box" | "slips">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "borrowing" | "overdue" | "returned" | "drop_box" | "missing_drop_box" | "slips">("all");
   const [bookDropModalOpen, setBookDropModalOpen] = useState(false);
-  const [previewProofImg, setPreviewProofImg] = useState<{ url: string; title: string; reader: string; time?: string } | null>(null);
+  const [bookDropInitialTab, setBookDropInitialTab] = useState<"pending" | "missing">("pending");
+  const [previewProofImg, setPreviewProofImg] = useState<{ url: string; urls?: string[]; title: string; reader: string; time?: string } | null>(null);
   const [selectedSlip, setSelectedSlip] = useState<any>(null);
   const [slipModalOpen, setSlipModalOpen] = useState(false);
   const [selectedReturnSlip, setSelectedReturnSlip] = useState<ReturnSlipData | null>(null);
   const [returnSlipModalOpen, setReturnSlipModalOpen] = useState(false);
+
+  // Missing incident resolution modal states
+  const [selectedIncident, setSelectedIncident] = useState<Transaction | null>(null);
+  const [incidentModalOpen, setIncidentModalOpen] = useState(false);
+  const [incidentProgressNote, setIncidentProgressNote] = useState("");
+  const [savingIncidentNote, setSavingIncidentNote] = useState(false);
+  const [submittingResolution, setSubmittingResolution] = useState(false);
+  const [confirmLostDialogOpen, setConfirmLostDialogOpen] = useState(false);
+  const [lostRemediationAction, setLostRemediationAction] = useState("Nộp sách thay thế cùng nhan đề hoặc ấn bản tương đương theo quy định thư viện");
 
   const formatViDate = (val?: string | null) => {
     if (!val) return "—";
@@ -254,6 +280,9 @@ export function CirculationHistoryView() {
   }, []);
 
   const getDueStatus = (dueDateStr: string, status: string, fineAlreadyPaid?: boolean | number, isDropBox?: boolean | number, dropBoxStatus?: string | null) => {
+    if (dropBoxStatus === "missing") {
+      return { isOverdue: true, label: "🚨 Báo thiếu trong Hòm 24/7", color: "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/40 font-bold" };
+    }
     if (status === "returned_drop_box" || (isDropBox && dropBoxStatus === "pending_audit")) {
       return { isOverdue: false, label: "Hòm 24/7 (Chờ kiểm kê)", color: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/50 font-bold" };
     }
@@ -280,12 +309,12 @@ export function CirculationHistoryView() {
 
   const isItemBorrowingNormal = (item: Transaction) => {
     const dueInfo = getDueStatus(item.due_date, item.status, item.fine_already_paid, item.is_drop_box, item.drop_box_status);
-    return item.status === "borrowing" && !dueInfo.isOverdue;
+    return item.status === "borrowing" && !dueInfo.isOverdue && item.drop_box_status !== "missing";
   };
 
   const isItemOverdue = (item: Transaction) => {
     const dueInfo = getDueStatus(item.due_date, item.status, item.fine_already_paid, item.is_drop_box, item.drop_box_status);
-    return item.status === "borrowing" && dueInfo.isOverdue;
+    return item.status === "borrowing" && dueInfo.isOverdue && item.drop_box_status !== "missing";
   };
 
   const isItemReturnedCounter = (item: Transaction) => {
@@ -293,7 +322,11 @@ export function CirculationHistoryView() {
   };
 
   const isItemDropBox = (item: Transaction) => {
-    return Boolean(item.is_drop_box || item.status === "returned_drop_box");
+    return Boolean(item.is_drop_box || item.status === "returned_drop_box" || item.drop_box_status === "missing");
+  };
+
+  const isItemMissingDropBox = (item: Transaction) => {
+    return item.drop_box_status === "missing";
   };
 
   const filteredHistory = useMemo(() => {
@@ -306,7 +339,8 @@ export function CirculationHistoryView() {
         item.card_number?.toLowerCase().includes(q) ||
         item.qr_code?.toLowerCase().includes(q) ||
         item.pass_code?.toLowerCase().includes(q) ||
-        item.return_slip_code?.toLowerCase().includes(q);
+        item.return_slip_code?.toLowerCase().includes(q) ||
+        item.drop_box_audit_note?.toLowerCase().includes(q);
 
       if (!matchSearch) return false;
 
@@ -314,9 +348,104 @@ export function CirculationHistoryView() {
       if (statusFilter === "overdue") return isItemOverdue(item);
       if (statusFilter === "returned") return isItemReturnedCounter(item);
       if (statusFilter === "drop_box") return isItemDropBox(item);
+      if (statusFilter === "missing_drop_box") return isItemMissingDropBox(item);
       return true;
     });
   }, [history, searchTerm, statusFilter]);
+
+  const handleSaveIncidentNote = async () => {
+    if (!selectedIncident || !incidentProgressNote.trim()) {
+      toast.warning("Vui lòng nhập nội dung ghi chú tiến trình xác minh");
+      return;
+    }
+    setSavingIncidentNote(true);
+    try {
+      const res = await api.post("/borrow/drop-box-missing/resolve", {
+        recordId: selectedIncident.id,
+        resolutionType: "add_note",
+        note: incidentProgressNote.trim()
+      });
+      toast.success(res.data.message || "Đã lưu ghi chú tiến trình điều tra!");
+      setIncidentProgressNote("");
+      if (res.data?.auditNote) {
+        setSelectedIncident(prev => prev ? { ...prev, drop_box_audit_note: res.data.auditNote } : null);
+      }
+      fetchRecords();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Không thể lưu ghi chú");
+    } finally {
+      setSavingIncidentNote(false);
+    }
+  };
+
+  const handleResolveFoundIntact = async (item: Transaction) => {
+    confirm({
+      title: "Xác nhận tìm thấy sách & Nhập kho?",
+      description: (
+        <div className="space-y-2 text-xs">
+          <p>
+            Bạn đang xác nhận đã tìm thấy cuốn sách <strong>"{item.book_title}"</strong> ({item.qr_code}) sau khi đối soát hoặc rà soát camera.
+          </p>
+          <p className="text-muted-foreground">
+            Hệ thống sẽ hoàn tất thủ tục trả sách, chuyển bản sao sách về trạng thái <strong>Sẵn sàng phục vụ</strong> và phát hành <strong>Phiếu Trả Sách Điện Tử</strong> chính thức.
+          </p>
+        </div>
+      ),
+      confirmText: "Xác nhận & Nhập kho",
+      cancelText: "Hủy bỏ",
+      variant: "default",
+      onConfirm: async () => {
+        setSubmittingResolution(true);
+        try {
+          const res = await api.post("/borrow/drop-box-missing/resolve", {
+            recordId: item.id,
+            resolutionType: "found_intact",
+            note: incidentProgressNote.trim() || undefined
+          });
+          toast.success(res.data.message || "Đã xác nhận tìm thấy sách và hoàn tất trả sách!");
+          setIncidentModalOpen(false);
+          setSelectedIncident(null);
+          setIncidentProgressNote("");
+          await fetchRecords();
+          if (res.data?.returnSlip) {
+            setSelectedReturnSlip(res.data.returnSlip);
+            setReturnSlipModalOpen(true);
+          }
+        } catch (err: any) {
+          toast.error(err.response?.data?.message || "Không thể xử lý hoàn tất trả sách");
+        } finally {
+          setSubmittingResolution(false);
+        }
+      }
+    });
+  };
+
+  const handleResolveConfirmLost = async (item: Transaction) => {
+    setSubmittingResolution(true);
+    try {
+      const res = await api.post("/borrow/drop-box-missing/resolve", {
+        recordId: item.id,
+        resolutionType: "confirm_lost",
+        note: incidentProgressNote.trim() || "Xác nhận mất sách sau xác minh đối soát Hòm 24/7",
+        severity: "lost",
+        remediationAction: lostRemediationAction
+      });
+      toast.success(res.data.message || "Đã lập biên bản mất sách thành công!");
+      setConfirmLostDialogOpen(false);
+      setIncidentModalOpen(false);
+      setSelectedIncident(null);
+      setIncidentProgressNote("");
+      await fetchRecords();
+      if (res.data?.returnSlip) {
+        setSelectedReturnSlip(res.data.returnSlip);
+        setReturnSlipModalOpen(true);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Không thể lập biên bản mất sách");
+    } finally {
+      setSubmittingResolution(false);
+    }
+  };
 
   const filteredSlips = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -372,10 +501,11 @@ export function CirculationHistoryView() {
       "Ngày mượn": new Date(item.borrow_date).toLocaleDateString("vi-VN"),
       "Hạn trả": new Date(item.due_date).toLocaleDateString("vi-VN"),
       "Ngày trả thực tế": item.return_date ? new Date(item.return_date).toLocaleDateString("vi-VN") : "Chưa trả",
-      "Hình thức trả": item.is_drop_box || item.status === "returned_drop_box" ? "Hòm trả sách 24/7" : item.status === "returned" ? "Tại quầy" : "Chưa trả",
-      "Trạng thái đối soát hòm": item.drop_box_status === "pending_audit" ? "Chờ kiểm kê" : item.drop_box_status === "verified_intact" ? "Đã kiểm nhận nguyên vẹn" : item.drop_box_status === "damaged" ? "Hư hại" : "—",
+      "Hình thức trả": item.drop_box_status === "missing" ? "Hòm trả 24/7 (Sự cố thiếu sách)" : item.is_drop_box || item.status === "returned_drop_box" ? "Hòm trả sách 24/7" : item.status === "returned" ? "Tại quầy" : "Chưa trả",
+      "Trạng thái đối soát hòm": item.drop_box_status === "missing" ? "Sự cố thiếu sách (Đang điều tra)" : item.drop_box_status === "pending_audit" ? "Chờ kiểm kê" : item.drop_box_status === "verified_intact" ? "Đã kiểm nhận nguyên vẹn" : item.drop_box_status === "damaged" ? "Hư hại" : "—",
       "Thời điểm thả hòm": item.drop_box_at ? new Date(item.drop_box_at).toLocaleString("vi-VN") : "—",
-      "Trạng thái": item.status === "borrowing" ? "Đang mượn" : item.status === "returned_drop_box" ? "Thả hòm (Chờ kiểm kê)" : "Đã trả",
+      "Ghi chú đối soát": item.drop_box_audit_note || "—",
+      "Trạng thái": item.drop_box_status === "missing" ? "Sự cố thiếu sách" : item.status === "borrowing" ? "Đang mượn" : item.status === "returned_drop_box" ? "Thả hòm (Chờ kiểm kê)" : "Đã trả",
       "Số lần gia hạn": item.renewal_count || 0
     }));
 
@@ -387,6 +517,7 @@ export function CirculationHistoryView() {
   };
 
   const pendingDropBoxCount = history.filter(h => h.status === "returned_drop_box" || (h.is_drop_box && h.drop_box_status === "pending_audit")).length;
+  const missingDropBoxCount = history.filter(h => h.drop_box_status === "missing").length;
 
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
@@ -407,7 +538,10 @@ export function CirculationHistoryView() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setBookDropModalOpen(true)}
+                onClick={() => {
+                  setBookDropInitialTab("pending");
+                  setBookDropModalOpen(true);
+                }}
                 className={`h-8 text-xs font-semibold gap-1.5 border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shadow-2xs ${pendingDropBoxCount > 0 ? "bg-sky-50/80 animate-pulse" : ""}`}
                 title="Mở giao diện kiểm kê đối soát sách trả ngoài giờ"
               >
@@ -515,6 +649,20 @@ export function CirculationHistoryView() {
                 }`}
               >
                 <Inbox className="h-3 w-3" /> Hòm 24/7 ({history.filter(isItemDropBox).length})
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setStatusFilter("missing_drop_box")}
+                className={`h-7 text-xs px-2.5 font-semibold gap-1.5 cursor-pointer transition-all ${
+                  statusFilter === "missing_drop_box"
+                    ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-xs"
+                    : "border-rose-400 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                } ${missingDropBoxCount > 0 ? "ring-1 ring-rose-400/50" : ""}`}
+                title="Xem các sự cố độc giả báo trả nhưng không tìm thấy sách trong hòm"
+              >
+                <AlertTriangle className={`h-3 w-3 ${missingDropBoxCount > 0 ? "text-rose-500 animate-pulse" : ""}`} />
+                <span>Sự cố thiếu sách ({missingDropBoxCount})</span>
               </Button>
             </div>
           </div>
@@ -672,28 +820,101 @@ export function CirculationHistoryView() {
                             <span className="font-medium text-foreground">{new Date(item.due_date).toLocaleDateString("vi-VN")}</span>
                           </TableCell>
                           <TableCell className="py-2.5 text-xs">
-                            {isDropBox ? (
+                            {item.drop_box_status === "missing" ? (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <Badge className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/50 dark:text-rose-300 text-[10px] font-bold gap-1 py-0 px-1.5">
+                                    <AlertTriangle className="h-2.5 w-2.5 text-rose-600" /> Hòm 24/7 (Sự cố thiếu sách)
+                                  </Badge>
+                                  {(() => {
+                                    const pList = parseProofImages(item.drop_box_proof_image);
+                                    if (pList.length === 0) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewProofImg({
+                                            url: pList[0],
+                                            urls: pList,
+                                            title: item.book_title,
+                                            reader: `${item.reader_name} (${item.card_number})`,
+                                            time: item.drop_box_at ? new Date(item.drop_box_at).toLocaleString("vi-VN") : undefined
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 hover:text-rose-800 underline cursor-pointer"
+                                      >
+                                        <Eye className="h-2.5 w-2.5" /> Ảnh minh chứng {pList.length > 1 ? `(${pList.length})` : ""}
+                                      </button>
+                                    );
+                                  })()}
+                                </div>
+                                {item.drop_box_at && (
+                                  <p className="text-[10px] text-muted-foreground font-mono">
+                                    Gửi hòm: {new Date(item.drop_box_at).toLocaleString("vi-VN")}
+                                  </p>
+                                )}
+                                {item.drop_box_audited_at && (
+                                  <p className="text-[10px] text-rose-700 dark:text-rose-400 font-medium">
+                                    Báo thiếu: {new Date(item.drop_box_audited_at).toLocaleString("vi-VN")}
+                                    {item.drop_box_audited_by_name ? ` (${item.drop_box_audited_by_name})` : ""}
+                                  </p>
+                                )}
+                                {item.drop_box_audit_note && (
+                                  <p className="text-[10px] text-muted-foreground italic truncate max-w-[200px]" title={item.drop_box_audit_note}>
+                                    "{item.drop_box_audit_note}"
+                                  </p>
+                                )}
+                                <div className="pt-0.5">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedIncident(item);
+                                      setIncidentProgressNote("");
+                                      setIncidentModalOpen(true);
+                                    }}
+                                    className="h-6 text-[10px] px-2 py-0 border-rose-400 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 gap-1 font-semibold cursor-pointer shadow-2xs"
+                                  >
+                                    <Eye className="h-2.5 w-2.5" /> Xem chi tiết sự cố
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : isDropBox ? (
                               <div className="space-y-0.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <Badge className="bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 text-[10px] font-bold gap-1 py-0 px-1.5">
                                     <Inbox className="h-2.5 w-2.5" /> Hòm trả 24/7
                                   </Badge>
-                                  {item.drop_box_proof_image && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPreviewProofImg({
-                                          url: item.drop_box_proof_image!,
-                                          title: item.book_title,
-                                          reader: `${item.reader_name} (${item.card_number})`,
-                                          time: item.drop_box_at ? new Date(item.drop_box_at).toLocaleString("vi-VN") : undefined
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline cursor-pointer"
-                                    >
-                                      <Eye className="h-2.5 w-2.5" /> Ảnh minh chứng
-                                    </button>
-                                  )}
+                                  {(() => {
+                                    const proofStr = String(item.drop_box_proof_image || "").trim();
+                                    let pList: string[] = [];
+                                    if (proofStr.startsWith("[") && proofStr.endsWith("]")) {
+                                      try {
+                                        const parsed = JSON.parse(proofStr);
+                                        if (Array.isArray(parsed)) pList = parsed.filter(Boolean);
+                                      } catch {}
+                                    } else if (proofStr) {
+                                      pList = [proofStr];
+                                    }
+                                    if (pList.length === 0) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewProofImg({
+                                            url: pList[0],
+                                            urls: pList,
+                                            title: item.book_title,
+                                            reader: `${item.reader_name} (${item.card_number})`,
+                                            time: item.drop_box_at ? new Date(item.drop_box_at).toLocaleString("vi-VN") : undefined
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline cursor-pointer"
+                                      >
+                                        <Eye className="h-2.5 w-2.5" /> Ảnh minh chứng {pList.length > 1 ? `(${pList.length})` : ""}
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
                                 {item.drop_box_at && (
                                   <p className="text-[10px] text-muted-foreground font-mono">
@@ -731,9 +952,25 @@ export function CirculationHistoryView() {
                             )}
                           </TableCell>
                           <TableCell className="py-2.5 text-right">
-                            <Badge variant="outline" className={`text-[10px] font-semibold py-0.5 px-2 ${dueInfo.color}`}>
-                              {dueInfo.label}
-                            </Badge>
+                            <div className="flex flex-col items-end gap-1">
+                              <Badge variant="outline" className={`text-[10px] font-semibold py-0.5 px-2 ${dueInfo.color}`}>
+                                {dueInfo.label}
+                              </Badge>
+                              {item.drop_box_status === "missing" && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setSelectedIncident(item);
+                                    setIncidentProgressNote("");
+                                    setIncidentModalOpen(true);
+                                  }}
+                                  className="h-6 text-[10px] px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer gap-1"
+                                >
+                                  <AlertTriangle className="h-2.5 w-2.5" /> Xử lý sự cố
+                                </Button>
+                              )}
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -745,6 +982,9 @@ export function CirculationHistoryView() {
           )}
         </CardContent>
       </Card>
+
+      {/* Confirmation Dialog Component */}
+      {ConfirmDialogComponent}
 
       {/* Official Borrow Slip (Phiếu Mượn & Chứng Từ Đối Soát) Modal */}
       <ExitPassModal
@@ -769,6 +1009,7 @@ export function CirculationHistoryView() {
         open={bookDropModalOpen}
         onOpenChange={setBookDropModalOpen}
         onSuccess={fetchRecords}
+        initialTab={bookDropInitialTab}
       />
 
       {/* Proof Image Preview Modal */}
@@ -785,17 +1026,410 @@ export function CirculationHistoryView() {
             </DialogDescription>
           </DialogHeader>
           {previewProofImg && (
-            <div className="rounded-xl overflow-hidden border bg-slate-950 flex items-center justify-center max-h-[65vh]">
-              <img
-                src={previewProofImg.url}
-                alt="Ảnh minh chứng thả sách"
-                className="max-h-[65vh] w-auto object-contain"
-              />
+            <div className="space-y-3">
+              <div className="rounded-xl overflow-hidden border bg-slate-950 flex items-center justify-center max-h-[55vh]">
+                <img
+                  src={previewProofImg.url}
+                  alt="Ảnh minh chứng thả sách"
+                  className="max-h-[55vh] w-auto object-contain"
+                />
+              </div>
+              {previewProofImg.urls && previewProofImg.urls.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto py-1">
+                  {previewProofImg.urls.map((u, i) => (
+                    <img
+                      key={i}
+                      src={u}
+                      alt={`Ảnh #${i + 1}`}
+                      onClick={() => setPreviewProofImg((prev) => prev ? { ...prev, url: u } : null)}
+                      className={`h-12 w-16 object-cover rounded-md border-2 cursor-pointer transition-all ${
+                        previewProofImg.url === u ? "border-sky-500 scale-105 shadow-sm" : "border-slate-300 opacity-70 hover:opacity-100"
+                      }`}
+                      title={`Ảnh #${i + 1}/${previewProofImg.urls?.length} - Bấm để xem`}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setPreviewProofImg(null)}>
               Đóng ảnh
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Incident Detail & Resolution Dialog */}
+      <Dialog open={incidentModalOpen} onOpenChange={setIncidentModalOpen}>
+        <DialogContent className="max-w-4xl w-[95vw] sm:w-full p-0 overflow-hidden rounded-2xl shadow-2xl border border-rose-500/30 max-h-[90vh] flex flex-col bg-background">
+          {/* Header */}
+          <div className="bg-gradient-to-r from-rose-700 via-rose-800 to-red-900 px-5 py-3.5 text-white flex items-center justify-between border-b border-white/10 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/20 shadow-xs">
+                <AlertOctagon className="w-5 h-5 text-rose-200" />
+              </div>
+              <div className="min-w-0">
+                <DialogTitle className="text-base sm:text-lg font-bold text-white tracking-tight truncate">
+                  Chi Tiết Sự Cố Thiếu Sách – Hòm Trả 24/7
+                </DialogTitle>
+                <DialogDescription className="text-rose-100/90 text-xs truncate mt-0.5">
+                  Hồ sơ xác minh và giải quyết trường hợp độc giả khai báo trả nhưng không tìm thấy sách trong hòm
+                </DialogDescription>
+              </div>
+            </div>
+            <Badge className="bg-rose-950/80 text-rose-200 border-rose-400/40 text-[11px] font-bold py-1 px-2.5 shrink-0">
+              🚨 Đang thụ lý điều tra
+            </Badge>
+          </div>
+
+          {selectedIncident && (
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Column 1: Sách & Độc giả + Dòng thời gian */}
+                <div className="space-y-4">
+                  {/* Card Sách & Độc Giả */}
+                  <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-primary" /> Thông tin ấn phẩm & Bạn đọc
+                    </h4>
+
+                    <div className="flex items-start gap-3">
+                      {selectedIncident.cover_image ? (
+                        <img
+                          src={selectedIncident.cover_image}
+                          alt={selectedIncident.book_title}
+                          className="w-14 h-20 object-cover rounded-md border shadow-2xs shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-20 bg-muted rounded-md border flex items-center justify-center shrink-0">
+                          <BookOpen className="w-6 h-6 text-muted-foreground" />
+                        </div>
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <p className="font-bold text-sm text-foreground leading-tight line-clamp-2">
+                          {selectedIncident.book_title}
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Badge variant="outline" className="font-mono text-[11px] py-0 px-2 bg-background">
+                            {selectedIncident.qr_code}
+                          </Badge>
+                          {selectedIncident.pass_code && (
+                            <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 bg-emerald-50 text-emerald-700 border-emerald-300">
+                              PM: {selectedIncident.pass_code}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-border/60 grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">Độc giả khai báo:</span>
+                        <strong className="text-foreground">{selectedIncident.reader_name}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">Mã thẻ độc giả:</span>
+                        <strong className="font-mono text-primary">{selectedIncident.card_number}</strong>
+                      </div>
+                      {selectedIncident.reader_phone && (
+                        <div className="col-span-2">
+                          <span className="text-muted-foreground inline text-[10px]">SĐT liên hệ: </span>
+                          <strong className="text-foreground">{selectedIncident.reader_phone}</strong>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card Dòng Thời Gian */}
+                  <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-600" /> Dòng thời gian sự cố
+                    </h4>
+
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-2 h-2 rounded-full bg-slate-400 mt-1 shrink-0" />
+                        <div>
+                          <p className="text-muted-foreground text-[11px]">Ngày mượn & Hạn trả</p>
+                          <p className="font-medium text-foreground">
+                            {formatViDate(selectedIncident.borrow_date)} → {formatViDate(selectedIncident.due_date)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-2 h-2 rounded-full bg-sky-500 mt-1 shrink-0" />
+                        <div>
+                          <p className="text-muted-foreground text-[11px]">Độc giả xác nhận gửi vào Hòm 24/7</p>
+                          <p className="font-medium text-sky-700 dark:text-sky-300 font-mono">
+                            {selectedIncident.drop_box_at ? new Date(selectedIncident.drop_box_at).toLocaleString("vi-VN") : "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-2 h-2 rounded-full bg-rose-500 mt-1 shrink-0" />
+                        <div>
+                          <p className="text-muted-foreground text-[11px]">Thủ thư kiểm kê phát hiện thiếu sách</p>
+                          <p className="font-medium text-rose-700 dark:text-rose-400 font-mono">
+                            {selectedIncident.drop_box_audited_at ? new Date(selectedIncident.drop_box_audited_at).toLocaleString("vi-VN") : "—"}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Người ghi nhận: <strong>{selectedIncident.drop_box_audited_by_name || "Thủ thư đối soát"}</strong>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Ảnh Minh Chứng */}
+                  <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2.5">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-sky-600" /> Ảnh minh chứng độc giả đã tải lên
+                    </h4>
+
+                    {(() => {
+                      const proofList = parseProofImages(selectedIncident.drop_box_proof_image);
+                      if (proofList.length === 0) {
+                        return (
+                          <p className="text-xs text-muted-foreground italic py-1">
+                            Độc giả không tải lên ảnh chụp minh chứng lúc gửi vào hòm.
+                          </p>
+                        );
+                      }
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2 overflow-x-auto py-1">
+                            {proofList.map((url, i) => (
+                              <div
+                                key={i}
+                                onClick={() =>
+                                  setPreviewProofImg({
+                                    url,
+                                    urls: proofList,
+                                    title: selectedIncident.book_title,
+                                    reader: `${selectedIncident.reader_name} (${selectedIncident.card_number})`,
+                                    time: selectedIncident.drop_box_at ? new Date(selectedIncident.drop_box_at).toLocaleString("vi-VN") : undefined
+                                  })
+                                }
+                                className="group relative w-20 h-16 rounded-lg overflow-hidden border border-border bg-slate-950 shrink-0 cursor-pointer hover:border-rose-500 transition-all shadow-xs"
+                              >
+                                <img src={url} alt={`Minh chứng #${i + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                  <Eye className="w-4 h-4 text-white" />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">
+                            Nhấp vào ảnh để phóng to và đối chiếu góc máy/hòm trả sách.
+                          </p>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Column 2: Nhật ký xác minh & Quyết định giải quyết */}
+                <div className="space-y-4">
+                  {/* Card Lịch Sử & Ghi Chú Tiến Trình */}
+                  <div className="rounded-xl border border-rose-500/20 bg-rose-50/20 dark:bg-rose-950/10 p-4 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-rose-600" /> Nhật ký điều tra & Ghi chú sự cố
+                    </h4>
+
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {selectedIncident.drop_box_audit_note ? (
+                        selectedIncident.drop_box_audit_note.split("\n").filter(Boolean).map((line, idx) => (
+                          <div key={idx} className="p-2 rounded-lg bg-background/80 border border-border/60 text-xs space-y-0.5 shadow-2xs">
+                            <p className="text-foreground leading-relaxed font-sans">{line}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground italic py-2">
+                          Chưa có ghi chú xác minh bổ sung nào.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Thêm ghi chú mới */}
+                    <div className="pt-2 border-t border-rose-200 dark:border-rose-900/40 space-y-2">
+                      <label className="text-[11px] font-semibold text-foreground flex items-center gap-1">
+                        <MessageSquare className="w-3 h-3 text-rose-600" /> Thêm ghi chú tiến độ xác minh:
+                      </label>
+                      <Textarea
+                        placeholder="VD: Đã trích xuất camera hòm trả 21h15, đang gọi điện liên hệ độc giả xác nhận..."
+                        value={incidentProgressNote}
+                        onChange={(e) => setIncidentProgressNote(e.target.value)}
+                        className="text-xs min-h-[60px] bg-background resize-none"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleSaveIncidentNote}
+                        disabled={savingIncidentNote || !incidentProgressNote.trim()}
+                        className="h-7 text-xs font-semibold gap-1 border-rose-300 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" />
+                        {savingIncidentNote ? "Đang lưu..." : "Lưu ghi chú tiến trình"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Card Các Quyết Định Giải Quyết */}
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-primary" /> Quyết định giải quyết sự cố
+                    </h4>
+
+                    <div className="space-y-2.5">
+                      {/* Quyết định 1: Tìm thấy sách & Nhập kho */}
+                      <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            Phương án 1: Tìm thấy sách & Nhập kho
+                          </p>
+                          <Badge className="bg-emerald-600 text-white text-[10px] py-0 px-1.5">Nguyên vẹn</Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-normal">
+                          Sau khi đối soát camera hoặc kiểm tra lại hòm sách, xác nhận sách đã có mặt và nguyên vẹn. Hệ thống sẽ hoàn tất trả sách và cấp Phiếu Trả Điện Tử.
+                        </p>
+                        <Button
+                          size="sm"
+                          onClick={() => handleResolveFoundIntact(selectedIncident)}
+                          disabled={submittingResolution}
+                          className="w-full h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Xác nhận tìm thấy & Hoàn tất trả sách
+                        </Button>
+                      </div>
+
+                      {/* Quyết định 2: Lập biên bản mất sách */}
+                      <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/20 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+                            <XCircle className="w-4 h-4 text-rose-600" />
+                            Phương án 2: Lập biên bản mất sách
+                          </p>
+                          <Badge className="bg-rose-600 text-white text-[10px] py-0 px-1.5">Bồi hoàn hiện vật</Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-normal">
+                          Xác nhận độc giả không bỏ sách vào hòm hoặc sách bị mất mát. Chuyển sang biên bản xử lý bồi hoàn hiện vật phi tiền tệ Athenaeum.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => setConfirmLostDialogOpen(true)}
+                          disabled={submittingResolution}
+                          className="w-full h-8 text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          Lập biên bản mất sách (Hiện vật)
+                        </Button>
+                      </div>
+
+                      {/* Nút mở nhanh trong Modal đối soát */}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setIncidentModalOpen(false);
+                          setBookDropInitialTab("missing");
+                          setBookDropModalOpen(true);
+                        }}
+                        className="w-full h-7 text-[11px] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 gap-1 cursor-pointer"
+                      >
+                        <ArrowRight className="w-3 h-3" /> Mở trong Modal Đối Soát Hòm 24/7 chuyên dụng
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="px-5 py-3 bg-muted/40 border-t border-border flex items-center justify-between shrink-0">
+            <span className="text-[11px] text-muted-foreground">
+              Mã giao dịch mượn trả: <strong>#{selectedIncident?.id}</strong>
+            </span>
+            <Button variant="outline" size="sm" onClick={() => setIncidentModalOpen(false)} className="h-8 text-xs">
+              Đóng chi tiết
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sub-Dialog: Confirm Lost Book (Lập biên bản mất sách phi tiền tệ) */}
+      <Dialog open={confirmLostDialogOpen} onOpenChange={setConfirmLostDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-rose-700 dark:text-rose-400">
+              <AlertTriangle className="w-5 h-5 text-rose-600" />
+              Lập Biên Bản Mất Sách (Sự Cố Hòm 24/7)
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Chuyển hồ sơ sự cố thiếu sách sang biên bản bồi hoàn hiện vật phi tiền tệ Athenaeum.
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedIncident && (
+            <div className="space-y-3 py-2 text-xs">
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200 space-y-1">
+                <p>
+                  Ấn phẩm: <strong>{selectedIncident.book_title}</strong> ({selectedIncident.qr_code})
+                </p>
+                <p>
+                  Độc giả: <strong>{selectedIncident.reader_name}</strong> • Mã thẻ: <strong>{selectedIncident.card_number}</strong>
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="font-semibold text-foreground">Hình thức bồi hoàn hiện vật (Phi tiền tệ):</label>
+                <Input
+                  value={lostRemediationAction}
+                  onChange={(e) => setLostRemediationAction(e.target.value)}
+                  className="text-xs h-8"
+                  placeholder="Nhập hình thức bồi hoàn..."
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Chính sách Athenaeum áp dụng phương án bồi hoàn hiện vật (sách thay thế/phục hồi) nhằm giữ gìn kho tư liệu.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="font-semibold text-foreground">Ghi chú xác minh lập biên bản:</label>
+                <Textarea
+                  value={incidentProgressNote}
+                  onChange={(e) => setIncidentProgressNote(e.target.value)}
+                  placeholder="Ghi nhận kết quả kiểm tra camera và xác nhận mất sách..."
+                  className="text-xs min-h-[60px]"
+                />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmLostDialogOpen(false)}
+              disabled={submittingResolution}
+            >
+              Hủy
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => selectedIncident && handleResolveConfirmLost(selectedIncident)}
+              disabled={submittingResolution}
+              className="gap-1.5"
+            >
+              <AlertOctagon className="w-4 h-4" />
+              {submittingResolution ? "Đang lập biên bản..." : "Xác nhận & Lập biên bản"}
             </Button>
           </DialogFooter>
         </DialogContent>

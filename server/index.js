@@ -15,7 +15,11 @@ const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
 }
-app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads', (req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; sandbox");
+    next();
+}, express.static(uploadsDir));
 
 // Test Route
 app.get('/api/health', (req, res) => {
@@ -42,12 +46,14 @@ const historyRoutes = require('./routes/historyRoutes');
 const activityRoutes = require('./routes/activityRoutes');
 const searchRoutes = require('./routes/searchRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
+const dropBoxIncidentRoutes = require('./routes/dropBoxIncidentRoutes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/books', bookRoutes);
 app.use('/api/book-requests', bookRequestRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/borrow', borrowRoutes);
+app.use('/api/incidents', dropBoxIncidentRoutes);
 app.use('/api/reservations', reservationRoutes);
 app.use('/api/fines', fineRoutes);
 app.use('/api/notifications', notificationRoutes);
@@ -62,6 +68,20 @@ app.use('/api/history', historyRoutes);
 app.use('/api/activity-logs', activityRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/upload', uploadRoutes);
+
+// 404 Not Found Handler
+app.use((req, res) => {
+    res.status(404).json({ success: false, message: `Tài nguyên không tồn tại: ${req.method} ${req.originalUrl}` });
+});
+
+// Centralized Error Handler
+app.use((err, req, res, next) => {
+    console.error('Unhandled Application Error:', err);
+    res.status(err.status || 500).json({
+        success: false,
+        message: err.message || 'Lỗi hệ thống nội bộ'
+    });
+});
 
 const PORT = process.env.PORT || 5000;
 

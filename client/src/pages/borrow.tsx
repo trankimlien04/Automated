@@ -22,7 +22,16 @@ export default function BorrowPage() {
     return <CirculationHistoryView />;
   }
 
-  // 3. DÀNH CHO NHÂN VIÊN & QUẢN TRỊ (LIBRARIAN / ADMIN)
+  // 3. DÀNH CHO QUẢN TRỊ VIÊN IT (ADMIN)
+  // Chỉ vận hành chế độ Kiosk Hòm trả 24/7 hoặc giám sát sổ lưu thông (không tác nghiệp quầy)
+  if (user?.role === "admin") {
+    if (mode === "kiosk") {
+      return <KioskToolsView />;
+    }
+    return <CirculationHistoryView />;
+  }
+
+  // 4. DÀNH CHO THỦ THƯ (LIBRARIAN)
   // Phân luồng công thái học theo tham số chế độ:
   if (mode === "history") {
     return <CirculationHistoryView />;
@@ -32,6 +41,6 @@ export default function BorrowPage() {
     return <KioskToolsView />;
   }
 
-  // Mặc định: QUẦY GIAO DỊCH ĐA NĂNG THÔNG MINH (Dành cho Thủ thư tác nghiệp trực tiếp, hoặc Admin hỗ trợ)
+  // Mặc định: QUẦY GIAO DỊCH ĐA NĂNG THÔNG MINH (Dành riêng cho Thủ thư tác nghiệp trực tiếp)
   return <SmartCounter />;
 }

@@ -89,7 +89,9 @@ export default function NotificationsPage() {
   const [broadcastTitle, setBroadcastTitle] = useState("");
   const [broadcastMessage, setBroadcastMessage] = useState("");
   const [broadcastType, setBroadcastType] = useState("info");
-  const [broadcastAudience, setBroadcastAudience] = useState("all");
+  const [broadcastAudience, setBroadcastAudience] = useState(
+    user?.role === "librarian" ? "readers" : "all"
+  );
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [scanningReminders, setScanningReminders] = useState(false);
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
@@ -128,7 +130,7 @@ export default function NotificationsPage() {
   };
 
   const fetchSmtpStatus = async () => {
-    if (!user || !["admin", "librarian", "owner"].includes(user.role)) return;
+    if (!user || !["admin", "owner"].includes(user.role)) return;
     try {
       const response = await api.get("/notifications/smtp-status");
       setSmtpStatus(response.data);
@@ -658,9 +660,13 @@ export default function NotificationsPage() {
                             <SelectValue placeholder="Chọn đối tượng" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">Toàn bộ hệ thống (Tất cả tài khoản)</SelectItem>
+                            {user?.role !== "librarian" && (
+                              <SelectItem value="all">Toàn bộ hệ thống (Tất cả tài khoản)</SelectItem>
+                            )}
                             <SelectItem value="readers">Tất cả Độc giả (Readers)</SelectItem>
-                            <SelectItem value="librarians">Ban Quản trị & Thủ thư</SelectItem>
+                            {user?.role !== "librarian" && (
+                              <SelectItem value="librarians">Ban Quản trị & Thủ thư</SelectItem>
+                            )}
                           </SelectContent>
                         </Select>
                       </div>

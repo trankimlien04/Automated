@@ -39,6 +39,7 @@ import {
 import api from "@/services/api";
 import { toast } from "sonner";
 import { Html5Qrcode } from "html5-qrcode";
+import { stopHtml5QrcodeSafely } from "@/utils/cameraManager";
 import { pad2, loadLibraryLayoutConfig } from "@/components/library-mini-map-modal";
 
 export interface ShelfAuditCopyItem {
@@ -110,8 +111,9 @@ export function SmartShelfAuditModal({
   const [scannedCorrectMap, setScannedCorrectMap] = useState<Record<string, ShelfAuditCopyItem>>({});
   const [scannedMisplacedList, setScannedMisplacedList] = useState<ShelfAuditCopyItem[]>([]);
   const [lastScannedBanner, setLastScannedBanner] = useState<{
-    group: "correct" | "misplaced";
+    group: "correct" | "misplaced" | "status_mismatch";
     item: ShelfAuditCopyItem;
+    message?: string;
   } | null>(null);
 
   const [qrInput, setQrInput] = useState("");
@@ -190,17 +192,7 @@ export function SmartShelfAuditModal({
 
   // Stop camera helper
   const stopCameraScanner = async () => {
-    if (html5QrCodeRef.current) {
-      try {
-        if (html5QrCodeRef.current.isScanning) {
-          await html5QrCodeRef.current.stop();
-        }
-        html5QrCodeRef.current.clear();
-      } catch {
-        // ignore
-      }
-      html5QrCodeRef.current = null;
-    }
+    await stopHtml5QrcodeSafely(html5QrCodeRef, "shelf-audit-camera-reader");
     setCameraActive(false);
   };
 
@@ -258,15 +250,21 @@ export function SmartShelfAuditModal({
           ...prev,
           [key]: item,
         }));
-        setLastScannedBanner({ group: "correct", item });
+        setLastScannedBanner({ group: "correct", item, message });
         toast.success(`✅ Đúng vị trí: "${item.book_title}" (${item.qr_code})`);
+      } else if (auditGroup === "status_mismatch") {
+        setLastScannedBanner({ group: "status_mismatch", item, message });
+        toast.error(
+          message ||
+            `🚨 Sai lệch trạng thái: "${item.book_title}" (${item.qr_code}) đang ở trạng thái "${item.copy_status}", không phải sách sẵn sàng trên kệ!`
+        );
       } else {
         setScannedMisplacedList((prev) => {
           const exists = prev.some((x) => String(x.qr_code).toUpperCase() === key);
           if (exists) return prev;
           return [item, ...prev];
         });
-        setLastScannedBanner({ group: "misplaced", item });
+        setLastScannedBanner({ group: "misplaced", item, message });
         setActiveTab("misplaced"); // Automatically switch to misplaced tab so librarian can see immediately
         toast.warning(message || `⚠️ Phát hiện sách để nhầm kệ: "${item.book_title}"`);
       }
@@ -320,7 +318,7 @@ export function SmartShelfAuditModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[820px] w-[96vw] max-h-[90vh] flex flex-col p-0 gap-0 rounded-2xl border shadow-2xl overflow-hidden bg-background">
+      <DialogContent className="sm:max-w-[860px] w-[96vw] max-h-[90vh] flex flex-col p-0 gap-0 rounded-2xl border shadow-2xl overflow-hidden bg-background">
         {/* Clean Modern Header */}
         <DialogHeader className="px-5 py-3.5 border-b bg-card/60 shrink-0">
           <div className="flex items-center justify-between pr-6">
@@ -346,59 +344,12 @@ export function SmartShelfAuditModal({
         {/* Modal Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
           {/* Integrated Control Panel (Location Selector + QR Input in one clean card) */}
-          <div className="rounded-xl border bg-muted/20 p-3.5 space-y-3 shadow-2xs">
-            {/* Row 1: Location picker */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-semibold text-muted-foreground mr-1 flex items-center gap-1">
-                  <Layers className="h-3.5 w-3.5 text-primary" /> Vị trí kiểm kê:
-                </span>
-                <Select value={selectedRoom} onValueChange={setSelectedRoom}>
-                  <SelectTrigger className="h-8 text-xs font-semibold bg-background w-[110px]">
-                    <SelectValue placeholder="Phòng" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roomOptions.map((rm) => (
-                      <SelectItem key={rm} value={rm} className="text-xs font-medium">
-                        🏢 {rm}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={selectedShelf} onValueChange={setSelectedShelf}>
-                  <SelectTrigger className="h-8 text-xs font-semibold bg-background min-w-[105px]">
-                    <SelectValue placeholder="Kệ" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {shelfOptions.map((sh) => {
-                      const count = shelfCopyCounts[sh];
-                      return (
-                        <SelectItem key={sh} value={sh} className="text-xs font-medium">
-                          📚 {sh} {count !== undefined ? (count > 0 ? `(${count} cuốn)` : "• Trống") : ""}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-
-                <Select value={selectedRack} onValueChange={setSelectedRack}>
-                  <SelectTrigger className="h-8 text-xs font-semibold bg-background min-w-[105px]">
-                    <SelectValue placeholder="Ngăn" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {rackOptions.map((rk) => {
-                      const count = rackCopyCounts[rk];
-                      return (
-                        <SelectItem key={rk} value={rk} className="text-xs font-medium">
-                          🗂️ {rk} {count !== undefined ? (count > 0 ? `(${count} cuốn)` : "• Trống") : ""}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-
+          <div className="rounded-xl border bg-muted/20 p-3.5 space-y-2.5 shadow-2xs">
+            {/* Row 1: Header + Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-primary" /> Vị trí kiểm kê
+              </span>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">
                   Tổng: <strong className="text-foreground">{expectedOnShelfCopies.length}</strong> cuốn trên kệ
@@ -411,12 +362,60 @@ export function SmartShelfAuditModal({
                   variant="ghost"
                   size="sm"
                   onClick={handleResetAuditSession}
-                  className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground gap-1"
+                  className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
                   title="Xoá lượt quét để kiểm kê lại từ đầu"
                 >
                   <RotateCcw className="h-3 w-3" /> Làm mới
                 </Button>
               </div>
+            </div>
+
+            {/* Row 1b: 3 Equal-Width Location Selectors on 1 Clean Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Select value={selectedRoom} onValueChange={setSelectedRoom}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-full">
+                  <SelectValue placeholder="Chọn phòng" />
+                </SelectTrigger>
+                <SelectContent>
+                  {roomOptions.map((rm) => (
+                    <SelectItem key={rm} value={rm} className="text-xs font-medium">
+                      🏢 {rm}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={selectedShelf} onValueChange={setSelectedShelf}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-full">
+                  <SelectValue placeholder="Chọn kệ" />
+                </SelectTrigger>
+                <SelectContent>
+                  {shelfOptions.map((sh) => {
+                    const count = shelfCopyCounts[sh];
+                    return (
+                      <SelectItem key={sh} value={sh} className="text-xs font-medium">
+                        📚 {sh} {count !== undefined ? (count > 0 ? `(${count} cuốn)` : "• Trống") : ""}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+
+              <Select value={selectedRack} onValueChange={setSelectedRack}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-full">
+                  <SelectValue placeholder="Chọn ngăn" />
+                </SelectTrigger>
+                <SelectContent>
+                  {rackOptions.map((rk) => {
+                    const count = rackCopyCounts[rk];
+                    return (
+                      <SelectItem key={rk} value={rk} className="text-xs font-medium">
+                        🗂️ {rk} {count !== undefined ? (count > 0 ? `(${count} cuốn)` : "• Trống") : ""}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Row 2: Big Scan Input Bar */}
@@ -471,106 +470,61 @@ export function SmartShelfAuditModal({
             </div>
           )}
 
-          {/* Dynamic Feedback Banner (Only shows immediately when an item was scanned) */}
+          {/* Compact Feedback Strip (handles correct, misplaced, and status_mismatch clearly) */}
           {lastScannedBanner && (
             <div
-              className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+              className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs transition-all ${
                 lastScannedBanner.group === "correct"
-                  ? "border-emerald-500/40 bg-emerald-500/10"
-                  : "border-amber-500/50 bg-amber-500/15"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                  : lastScannedBanner.group === "status_mismatch"
+                  ? "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-300"
+                  : "border-amber-500/50 bg-amber-500/12 text-amber-950 dark:text-amber-200"
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className={`p-2 rounded-lg text-white shrink-0 ${
-                    lastScannedBanner.group === "correct" ? "bg-emerald-600" : "bg-amber-600"
-                  }`}
-                >
-                  {lastScannedBanner.group === "correct" ? (
-                    <CheckCircle2 className="h-4 w-4" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge
-                      className={`text-[10px] font-bold ${
-                        lastScannedBanner.group === "correct"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-amber-600 text-white"
-                      }`}
-                    >
-                      {lastScannedBanner.group === "correct"
-                        ? "✅ VỪA QUÉT: ĐÚNG VỊ TRÍ"
-                        : "⚠️ PHÁT HIỆN SÁCH ĐỂ NHẦM KỆ!"}
-                    </Badge>
-                    <code className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-background border">
-                      {lastScannedBanner.item.qr_code}
-                    </code>
-                    <span className="font-semibold text-xs text-foreground truncate">
-                      {lastScannedBanner.item.book_title}
-                    </span>
-                  </div>
-                  <p className="text-xs mt-0.5 text-foreground/80">
-                    {lastScannedBanner.group === "correct" ? (
-                      <span>Đã xác nhận có mặt tại <strong>{targetLocation}</strong>.</span>
-                    ) : (
-                      <span className="text-amber-950 dark:text-amber-200">
-                        Sách này thuộc <strong>{lastScannedBanner.item.actual_location}</strong> bị để nhầm sang đây ➔{" "}
-                        <strong className="underline">Hãy nhặt ra mang về đúng chỗ!</strong>
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                {lastScannedBanner.group === "misplaced" && (
-                  <>
-                    {onOpenMiniMap && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          onOpenMiniMap({
-                            location: lastScannedBanner.item.actual_location,
-                            title: lastScannedBanner.item.book_title,
-                            cover: lastScannedBanner.item.cover_image,
-                          })
-                        }
-                        className="h-7 text-xs gap-1 border-amber-600 text-amber-900 bg-background hover:bg-amber-50 font-semibold"
-                      >
-                        <Compass className="h-3 w-3 text-amber-600" /> Sơ đồ kệ gốc
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() =>
-                        handleMarkMisplacedResolved(
-                          lastScannedBanner.item.qr_code,
-                          lastScannedBanner.item.actual_location
-                        )
-                      }
-                      className="h-7 text-xs gap-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-                    >
-                      <Check className="h-3 w-3" /> Đã nhặt mang về
-                    </Button>
-                  </>
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                {lastScannedBanner.group === "correct" ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                ) : lastScannedBanner.group === "status_mismatch" ? (
+                  <ShieldAlert className="h-4 w-4 text-destructive shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setLastScannedBanner(null)}
-                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground rounded-full"
-                  title="Đóng thông báo này"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </Button>
+                <p className="leading-snug">
+                  {lastScannedBanner.group === "correct" ? (
+                    <>
+                      <strong>Đúng vị trí:</strong> «{lastScannedBanner.item.book_title}» (<code>{lastScannedBanner.item.qr_code}</code>) tại <strong>{targetLocation}</strong>.
+                    </>
+                  ) : lastScannedBanner.group === "status_mismatch" ? (
+                    <>
+                      <strong>Sai lệch trạng thái kho:</strong> «{lastScannedBanner.item.book_title}» (<code>{lastScannedBanner.item.qr_code}</code>) đang ghi nhận{" "}
+                      <strong>
+                        {lastScannedBanner.item.copy_status === "borrowed"
+                          ? "ĐANG ĐƯỢC MƯỢN"
+                          : lastScannedBanner.item.copy_status === "damaged"
+                          ? "ĐANG HƯ HỎNG"
+                          : lastScannedBanner.item.copy_status === "lost"
+                          ? "ĐÃ BÁO MẤT"
+                          : lastScannedBanner.item.copy_status}
+                      </strong>
+                      {lastScannedBanner.item.borrower_name ? ` (độc giả: ${lastScannedBanner.item.borrower_name})` : ""} — chưa làm thủ tục trả sách tại quầy! Vui lòng mang về quầy kiểm tra/đối soát trả sách.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Phát hiện để nhầm kệ:</strong> «{lastScannedBanner.item.book_title}» (<code>{lastScannedBanner.item.qr_code}</code>) thuộc <strong>{lastScannedBanner.item.actual_location}</strong> — đã đưa vào danh sách bên dưới.
+                    </>
+                  )}
+                </p>
               </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setLastScannedBanner(null)}
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full shrink-0 cursor-pointer"
+                title="Đóng thông báo này"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
             </div>
           )}
 
@@ -600,24 +554,24 @@ export function SmartShelfAuditModal({
 
           {/* Clean Segmented Tabs (3 distinct groups without cluttering the screen) */}
           <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as any)}>
-            <TabsList className="grid grid-cols-3 bg-muted/60 p-1 rounded-xl h-10">
+            <TabsList className="grid grid-cols-1 sm:grid-cols-3 h-auto sm:h-10 gap-1 bg-muted/60 p-1 rounded-xl">
               <TabsTrigger
                 value="missing"
-                className="text-xs font-semibold gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-xs"
+                className="text-xs font-semibold gap-1.5 py-1.5 sm:py-1 data-[state=active]:bg-background data-[state=active]:shadow-xs"
               >
-                <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-                Cần quét / Chưa thấy ({missingBooksList.length})
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                <span className="truncate">Cần quét / Chưa thấy ({missingBooksList.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="correct"
-                className="text-xs font-semibold gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-xs"
+                className="text-xs font-semibold gap-1.5 py-1.5 sm:py-1 data-[state=active]:bg-background data-[state=active]:shadow-xs"
               >
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                Đúng vị trí ({correctPlacedList.length})
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span className="truncate">Đúng vị trí ({correctPlacedList.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="misplaced"
-                className={`text-xs font-semibold gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-xs ${
+                className={`text-xs font-semibold gap-1.5 py-1.5 sm:py-1 data-[state=active]:bg-background data-[state=active]:shadow-xs ${
                   scannedMisplacedList.length > 0 ? "text-amber-700 dark:text-amber-400 font-bold" : ""
                 }`}
               >

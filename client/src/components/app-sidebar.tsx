@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -5,7 +6,6 @@ import {
   Users,
   QrCode,
   CalendarClock,
-  Wallet,
   Bell,
   Sparkles,
   BarChart3,
@@ -22,7 +22,10 @@ import {
   ArrowRightLeft,
   FileSpreadsheet,
   Inbox,
-  ClipboardCheck
+  ClipboardCheck,
+  ChevronDown,
+  ChevronRight,
+  FolderTree,
 } from "lucide-react";
 
 import {
@@ -36,6 +39,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -47,10 +53,17 @@ const roleMap: Record<string, string> = {
   owner: "Chủ thư viện / Giám đốc",
 };
 
+interface SubMenuItem {
+  title: string;
+  url: string;
+  icon: any;
+}
+
 interface MenuItem {
   title: string;
   url: string;
   icon: any;
+  children?: SubMenuItem[];
 }
 
 interface MenuGroup {
@@ -62,17 +75,27 @@ export function AppSidebar() {
   const location = useLocation();
   const pathname = location.pathname;
   const { user, logout } = useAuth();
-  
+  const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>({
+    "Danh mục phụ trợ": true,
+  });
+
   const currentPath = location.pathname + location.search;
   const isActive = (url: string) => {
-    if (url === "/") return pathname === "/";
+    if (url === "/") return pathname === "/" && !location.search;
     if (url.includes("?")) {
       return currentPath === url;
     }
     if (url === "/borrow") {
       return pathname === "/borrow" && !location.search;
     }
-    return pathname.startsWith(url);
+    return pathname === url || pathname.startsWith(url + "/");
+  };
+
+  const toggleSubMenu = (title: string, defaultOpen: boolean) => {
+    setOpenSubMenus((prev) => ({
+      ...prev,
+      [title]: prev[title] !== undefined ? !prev[title] : !defaultOpen,
+    }));
   };
 
   const role = user?.role || "reader";
@@ -81,139 +104,122 @@ export function AppSidebar() {
   const isAdmin = role === "admin";
   const isOwner = role === "owner";
 
-  // Phân bổ danh mục điều hướng tối ưu hóa tuyệt đối theo từng Actor (RBAC):
+  // Phân bổ danh mục điều hướng tối ưu hóa tuyệt đối theo 4 Actor (RBAC):
   let menuGroups: MenuGroup[] = [];
 
   if (isReader) {
-    // 1. ĐỘC GIẢ (READER) - Không gian tự phục vụ (Self-Service)
+    // 1. ĐỘC GIẢ (READER) - 2 nhóm tinh gọn, không gian tự phục vụ
     menuGroups = [
       {
-        label: "Cá nhân & Khám phá",
+        label: "KHÁM PHÁ & MƯỢN SÁCH",
         items: [
           { title: "Tổng quan", url: "/", icon: LayoutDashboard },
-          { title: "Hồ sơ & Thẻ cá nhân", url: "/profile", icon: User },
-          { title: "Gợi ý sách AI", url: "/recommendations", icon: Sparkles },
-          { title: "Thông báo", url: "/notifications", icon: Bell },
-        ],
-      },
-      {
-        label: "Tài nguyên Tri thức",
-        items: [
-          { title: "Danh mục & Tra cứu Sách", url: "/books", icon: BookOpen },
-        ],
-      },
-      {
-        label: "Lưu thông Cá nhân",
-        items: [
-          { title: "Phiếu mượn & Thẻ đọc", url: "/borrow", icon: QrCode },
+          { title: "Tra cứu sách", url: "/books", icon: BookOpen },
+          { title: "Mượn & Trả sách", url: "/borrow", icon: QrCode },
           { title: "Đặt trước sách", url: "/reservations", icon: CalendarClock },
-          { title: "Vi phạm & Kỷ luật mượn", url: "/fines", icon: ShieldCheck },
+          { title: "Gợi ý AI", url: "/recommendations", icon: Sparkles },
+        ],
+      },
+      {
+        label: "TÀI KHOẢN & LỊCH SỬ",
+        items: [
+          { title: "Hồ sơ & Thẻ đọc", url: "/profile", icon: User },
+          { title: "Lịch sử & Kỷ luật", url: "/fines", icon: ShieldCheck },
+          { title: "Thông báo", url: "/notifications", icon: Bell },
         ],
       },
     ];
   } else if (isLibrarian) {
-    // 2. THỦ THƯ (LIBRARIAN) - Bàn lưu thông nghiệp vụ, kho sách và quản lý thẻ độc giả
+    // 2. THỦ THƯ (LIBRARIAN) - 3 nhóm nghiệp vụ lưu thông, kho và bạn đọc
     menuGroups = [
       {
-        label: "Tổng quan & Báo cáo",
+        label: "NGHIỆP VỤ LƯU THÔNG",
         items: [
           { title: "Tổng quan", url: "/", icon: LayoutDashboard },
-          { title: "Thống kê & Báo cáo", url: "/reports", icon: BarChart3 },
-          { title: "Thông báo", url: "/notifications", icon: Bell },
-        ],
-      },
-      {
-        label: "Nghiệp vụ Lưu thông",
-        items: [
-          { title: "Quầy Đa Năng Thông Minh", url: "/borrow", icon: Zap },
-          { title: "Sổ Lưu thông & Lịch sử", url: "/borrow?mode=history", icon: FileSpreadsheet },
+          { title: "Quầy lưu thông", url: "/borrow", icon: Zap },
+          { title: "Sổ mượn trả", url: "/borrow?mode=history", icon: FileSpreadsheet },
+          { title: "Hàng đợi đặt trước", url: "/reservations", icon: CalendarClock },
           { title: "Hòm Trả Sách 24/7", url: "/borrow?mode=dropbox", icon: Inbox },
-          { title: "Hàng đợi Đặt trước", url: "/reservations", icon: CalendarClock },
-          { title: "Vi phạm & Kỷ luật", url: "/fines", icon: ShieldCheck },
+          { title: "Xử lý vi phạm", url: "/fines", icon: ShieldCheck },
         ],
       },
       {
-        label: "Kho Sách & Bản sao",
+        label: "QUẢN LÝ KHO SÁCH",
         items: [
-          { title: "Danh mục Sách & Bản sao", url: "/books", icon: BookOpen },
-          { title: "Đề xuất Kho (Maker)", url: "/book-requests", icon: ClipboardCheck },
-          { title: "Nhật ký hoạt động kho", url: "/activity-logs", icon: Activity },
-          { title: "Thể loại & Phân loại", url: "/categories", icon: Tag },
-          { title: "Tác giả", url: "/authors", icon: PenTool },
-          { title: "Nhà xuất bản", url: "/publishers", icon: Building2 },
+          { title: "Kho sách & Bản sao", url: "/books", icon: BookOpen },
+          { title: "Đề xuất nhập sách", url: "/book-requests", icon: ClipboardCheck },
+          {
+            title: "Danh mục phụ trợ",
+            url: "/categories",
+            icon: FolderTree,
+            children: [
+              { title: "Thể loại", url: "/categories", icon: Tag },
+              { title: "Tác giả", url: "/authors", icon: PenTool },
+              { title: "Nhà xuất bản", url: "/publishers", icon: Building2 },
+            ],
+          },
+          { title: "Nhật ký kho sách", url: "/activity-logs", icon: Activity },
         ],
       },
       {
-        label: "Độc giả & Thẻ thư viện",
+        label: "BẠN ĐỌC & BÁO CÁO",
         items: [
-          { title: "Quản lý Độc giả", url: "/readers", icon: Users },
+          { title: "Quản lý độc giả", url: "/readers", icon: Users },
+          { title: "Báo cáo & Thống kê", url: "/reports", icon: BarChart3 },
+          { title: "Thông báo", url: "/notifications", icon: Bell },
         ],
       },
     ];
   } else if (isAdmin) {
-    // 3. QUẢN TRỊ VIÊN IT (ADMIN) - Vận hành hệ thống, phân quyền, dữ liệu nền tảng và Maker quy chế
+    // 3. QUẢN TRỊ VIÊN IT (ADMIN) - 3 nhóm quản trị hệ thống, dữ liệu và vận hành
     menuGroups = [
       {
-        label: "Tổng quan & Báo cáo",
+        label: "QUẢN TRỊ HỆ THỐNG",
         items: [
           { title: "Tổng quan", url: "/", icon: LayoutDashboard },
-          { title: "Thống kê & Báo cáo", url: "/reports", icon: BarChart3 },
-          { title: "Thông báo", url: "/notifications", icon: Bell },
-        ],
-      },
-      {
-        label: "Quản trị Hệ thống",
-        items: [
           { title: "Tài khoản & Phân quyền", url: "/accounts", icon: ShieldCheck },
-          { title: "Quản lý Độc giả", url: "/readers", icon: Users },
-          { title: "Đề xuất Quy chế (Maker)", url: "/settings", icon: Settings },
-          { title: "Giám sát Đề xuất Kho", url: "/book-requests", icon: ClipboardCheck },
-          { title: "Nhật ký hoạt động", url: "/activity-logs", icon: Activity },
+          { title: "Cấu hình quy chế", url: "/settings", icon: Settings },
+          { title: "Nhật ký kiểm toán", url: "/activity-logs", icon: Activity },
         ],
       },
       {
-        label: "Kho Sách & Giám sát",
+        label: "GIÁM SÁT DỮ LIỆU",
         items: [
-          { title: "Danh mục Sách & Bản sao", url: "/books", icon: BookOpen },
-          { title: "Thể loại & Phân loại", url: "/categories", icon: Tag },
-          { title: "Tác giả", url: "/authors", icon: PenTool },
-          { title: "Nhà xuất bản", url: "/publishers", icon: Building2 },
+          { title: "Giám sát kho sách", url: "/books", icon: BookOpen },
+          { title: "Theo dõi đề xuất kho", url: "/book-requests", icon: ClipboardCheck },
         ],
       },
       {
-        label: "Lưu thông & Hòm trả 24/7",
+        label: "BÁO CÁO & VẬN HÀNH",
         items: [
-          { title: "Sổ Lưu thông & Lịch sử", url: "/borrow?mode=history", icon: FileSpreadsheet },
-          { title: "Hòm trả 24/7 & Đối soát phiếu", url: "/borrow?mode=kiosk", icon: ArrowRightLeft },
+          { title: "Sổ lưu thông", url: "/borrow?mode=history", icon: FileSpreadsheet },
+          { title: "Kiosk Hòm trả 24/7", url: "/borrow?mode=kiosk", icon: Inbox },
+          { title: "Báo cáo & Thống kê", url: "/reports", icon: BarChart3 },
+          { title: "Thông báo", url: "/notifications", icon: Bell },
         ],
       },
     ];
   } else if (isOwner) {
-    // 4. CHỦ THƯ VIỆN / GIÁM ĐỐC (OWNER) - Điều hành, phê duyệt Checker và giám sát vận hành
+    // 4. CHỦ THƯ VIỆN / GIÁM ĐỐC (OWNER) - 2 nhóm điều hành và phê duyệt cấp cao
     menuGroups = [
       {
-        label: "Tổng quan & Báo cáo",
+        label: "ĐIỀU HÀNH & BÁO CÁO",
         items: [
           { title: "Tổng quan", url: "/", icon: LayoutDashboard },
-          { title: "Thống kê & Báo cáo", url: "/reports", icon: BarChart3 },
+          { title: "Báo cáo & Thống kê", url: "/reports", icon: BarChart3 },
           { title: "Thông báo", url: "/notifications", icon: Bell },
         ],
       },
       {
-        label: "Quản trị & Giám sát",
+        label: "PHÊ DUYỆT & GIÁM SÁT",
         items: [
-          { title: "Phê duyệt Quy chế (Checker)", url: "/settings", icon: Settings },
-          { title: "Duyệt Đề xuất Kho (Checker)", url: "/book-requests", icon: ClipboardCheck },
+          { title: "Duyệt quy chế (Checker)", url: "/settings", icon: Settings },
+          { title: "Duyệt đề xuất kho (Checker)", url: "/book-requests", icon: ClipboardCheck },
+          { title: "Giám sát kho sách", url: "/books", icon: BookOpen },
+          { title: "Sổ lưu thông toàn viện", url: "/borrow?mode=history", icon: FileSpreadsheet },
           { title: "Tài khoản & Phân quyền", url: "/accounts", icon: ShieldCheck },
           { title: "Nhật ký hoạt động", url: "/activity-logs", icon: Activity },
           { title: "Vi phạm & Kỷ luật", url: "/fines", icon: ShieldCheck },
-        ],
-      },
-      {
-        label: "Kho Sách & Lưu thông",
-        items: [
-          { title: "Danh mục Sách & Bản sao", url: "/books", icon: BookOpen },
-          { title: "Sổ Lưu thông & Lịch sử", url: "/borrow?mode=history", icon: FileSpreadsheet },
         ],
       },
     ];
@@ -221,16 +227,65 @@ export function AppSidebar() {
 
   const renderItems = (items: MenuItem[]) => (
     <SidebarMenu>
-      {items.map((item) => (
-        <SidebarMenuItem key={item.url}>
-          <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
-            <Link to={item.url} title={item.title} className="flex items-center gap-3">
-              <item.icon className="h-4 w-4 shrink-0" />
-              <span className="leading-snug whitespace-normal group-data-[collapsible=icon]:hidden">{item.title}</span>
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ))}
+      {items.map((item) => {
+        // Render item with sub-menu (accordion/nested children)
+        if (item.children && item.children.length > 0) {
+          const isParentActive = item.children.some((c) => isActive(c.url));
+          const isExpanded = openSubMenus[item.title] ?? isParentActive;
+
+          return (
+            <SidebarMenuItem key={item.title}>
+              <SidebarMenuButton
+                onClick={() => toggleSubMenu(item.title, isParentActive)}
+                isActive={isParentActive}
+                tooltip={item.title}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="leading-snug whitespace-normal group-data-[collapsible=icon]:hidden font-medium">
+                    {item.title}
+                  </span>
+                </div>
+                <div className="group-data-[collapsible=icon]:hidden">
+                  {isExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                  )}
+                </div>
+              </SidebarMenuButton>
+
+              {isExpanded && (
+                <SidebarMenuSub>
+                  {item.children.map((child) => (
+                    <SidebarMenuSubItem key={child.url}>
+                      <SidebarMenuSubButton asChild isActive={isActive(child.url)}>
+                        <Link to={child.url} className="flex items-center gap-2">
+                          <child.icon className="h-3.5 w-3.5 shrink-0" />
+                          <span>{child.title}</span>
+                        </Link>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>
+              )}
+            </SidebarMenuItem>
+          );
+        }
+
+        // Standard single menu item
+        return (
+          <SidebarMenuItem key={item.url}>
+            <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
+              <Link to={item.url} title={item.title} className="flex items-center gap-3">
+                <item.icon className="h-4 w-4 shrink-0" />
+                <span className="leading-snug whitespace-normal group-data-[collapsible=icon]:hidden">{item.title}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        );
+      })}
     </SidebarMenu>
   );
 
@@ -251,7 +306,9 @@ export function AppSidebar() {
       <SidebarContent>
         {menuGroups.map((group, idx) => (
           <SidebarGroup key={group.label || idx}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-[11px] font-bold tracking-wider text-muted-foreground/80 uppercase">
+              {group.label}
+            </SidebarGroupLabel>
             <SidebarGroupContent>{renderItems(group.items)}</SidebarGroupContent>
           </SidebarGroup>
         ))}

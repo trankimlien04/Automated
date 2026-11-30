@@ -291,6 +291,7 @@ exports.resolveViolation = async (req, res) => {
         );
 
         // If a replacement book or repaired copy is placed back on shelf
+        let copyRestored = false;
         if (restoreCopy && fine.book_copy_id && ['damaged', 'lost'].includes(fine.copy_status)) {
             await connection.execute(
                 "UPDATE book_copies SET status = 'available', condition_note = ? WHERE id = ?",
@@ -300,6 +301,7 @@ exports.resolveViolation = async (req, res) => {
                 "UPDATE books SET available_copies = LEAST(total_copies, available_copies + 1) WHERE id = ?",
                 [fine.book_id]
             );
+            copyRestored = true;
         }
 
         // Re-evaluate multi-cause status AFTER clearing this violation!
@@ -334,6 +336,17 @@ exports.resolveViolation = async (req, res) => {
 
         await connection.commit();
 
+        if (copyRestored) {
+            try {
+                const { syncWaitingReservationsWithStock } = require('./reservationController');
+                if (typeof syncWaitingReservationsWithStock === 'function') {
+                    await syncWaitingReservationsWithStock();
+                }
+            } catch (syncErr) {
+                console.error('Lỗi đồng bộ hàng đợi đặt trước sau khi phục hồi bản sao:', syncErr?.message || syncErr);
+            }
+        }
+
         await notifyAllStaff(
             'Đã xác nhận khắc phục vi phạm',
             `Độc giả ${fine.reader_name} (${fine.card_number}) đã được xác nhận khắc phục hồ sơ #${id} (${fine.book_title || ''}). Trạng thái lưu thông hiện tại: ${updatedStatus?.primaryStatus || 'ELIGIBLE'}.`,
@@ -358,6 +371,132 @@ exports.resolveViolation = async (req, res) => {
         await connection.rollback();
         console.error('Lỗi khi xác nhận khắc phục vi phạm:', error);
         res.status(500).json({ message: 'Lỗi server khi xác nhận khắc phục vi phạm' });
+    } finally {
+        connection.release();
+    }
+};
+
+/**
+ * Early Unlock Reader Borrow Suspension (Mở khóa sớm quyền mượn sách)
+ * Requires supervisor authority (Librarian, Admin, Owner).
+ * Requires mandatory non-empty reason.
+ * Re-evaluates independent causes: will refuse to unlock if reader still holds unreturned overdue books.
+ * Preserves 100% of historical fine and borrow records, writing a tamper-evident audit log.
+ */
+exports.earlyUnlockReader = async (req, res) => {
+    const targetUserId = parseInt(req.params.id, 10);
+    const { reason, forceOverride = false } = req.body || {};
+    const staffId = req.user.id;
+    const staffRole = req.user.role;
+
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+        return res.status(400).json({ message: 'Mã độc giả không hợp lệ.' });
+    }
+
+    const trimmedReason = (reason || '').trim();
+    if (!trimmedReason) {
+        return res.status(400).json({ message: 'Vui lòng cung cấp lý do mở khóa sớm theo quy chế thư viện.' });
+    }
+
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const [users] = await connection.execute(
+            'SELECT id, full_name, email, card_number, role, status, suspended_until FROM users WHERE id = ? FOR UPDATE',
+            [targetUserId]
+        );
+
+        if (users.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ message: 'Không tìm thấy tài khoản độc giả.' });
+        }
+        const targetUser = users[0];
+
+        // Ensure latest overdue state
+        await syncOverdueFines(targetUserId);
+
+        const currentStatus = await getReaderCirculationStatus(targetUserId, connection);
+        if (!currentStatus) {
+            await connection.rollback();
+            return res.status(404).json({ message: 'Không thể đánh giá trạng thái lưu thông của độc giả.' });
+        }
+
+        // Rule 9: Mandatory obligation - Reader cannot borrow if still holding unreturned overdue books
+        if (currentStatus.isOverdue) {
+            await connection.rollback();
+            return res.status(400).json({
+                message: `Độc giả vẫn đang giữ ${currentStatus.overdueCount} cuốn sách quá hạn chưa hoàn trả vào kho. Bắt buộc phải hoàn trả sách trước khi mở khóa mượn.`,
+                restrictions: currentStatus.restrictions
+            });
+        }
+
+        // Rule 9: Pending physical remediation cannot be silently bypassed without supervisor exception
+        if (currentStatus.isPendingRemediation && !forceOverride) {
+            await connection.rollback();
+            return res.status(400).json({
+                message: `Độc giả đang có ${currentStatus.pendingRemediationCount} biên bản sách hư hỏng/mất chưa được giải quyết. Vui lòng hoàn tất khắc phục hiện vật trước.`,
+                restrictions: currentStatus.restrictions
+            });
+        }
+
+        if (currentStatus.isPendingRemediation && forceOverride) {
+            if (staffRole !== 'admin' && staffRole !== 'owner') {
+                await connection.rollback();
+                return res.status(403).json({
+                    message: 'Chỉ Quản trị viên IT hoặc Ban Giám đốc mới có thẩm quyền phê duyệt ngoại lệ biên bản hiện vật.'
+                });
+            }
+        }
+
+        const prevSuspendedUntil = targetUser.suspended_until;
+
+        // Reset suspension period
+        await connection.execute(
+            'UPDATE users SET suspended_until = NULL WHERE id = ?',
+            [targetUserId]
+        );
+
+        let extraNote = '';
+        if (currentStatus.isPendingRemediation && forceOverride) {
+            extraNote = ' (Đã kèm ngoại lệ cấp quản lý đối với biên bản hiện vật; lịch sử biên bản vẫn được bảo toàn)';
+        }
+
+        const auditDetails = `Mở khóa sớm quyền mượn cho độc giả ${targetUser.full_name} (${targetUser.card_number || 'ID:' + targetUser.id}). Lý do: ${trimmedReason}.${extraNote} Thời hạn đình chỉ trước đó: ${prevSuspendedUntil ? new Date(prevSuspendedUntil).toLocaleDateString('vi-VN') : 'Không có'}`;
+
+        await connection.execute(
+            'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+            [staffId, 'EARLY_UNLOCK_SUSPENSION', 'users', targetUserId, auditDetails]
+        );
+
+        await connection.execute(
+            'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
+            [
+                targetUserId,
+                'Quyền mượn sách đã được mở khóa sớm',
+                `Thời hạn tạm ngưng mượn của bạn đã được người có thẩm quyền phê duyệt mở khóa sớm theo quy chế thư viện. Lý do: ${trimmedReason}.${extraNote} Bạn đã có thể tiếp tục mượn sách.`
+            ]
+        );
+
+        await connection.commit();
+
+        await notifyAllStaff(
+            'Mở khóa sớm quyền mượn độc giả',
+            `Cán bộ đã phê duyệt mở khóa sớm quyền mượn cho độc giả ${targetUser.full_name} (${targetUser.card_number || 'ID:' + targetUser.id}). Lý do: ${trimmedReason}.`,
+            'info',
+            staffId
+        );
+
+        const updatedStatus = await getReaderCirculationStatus(targetUserId);
+
+        res.status(200).json({
+            message: 'Đã mở khóa sớm quyền mượn cho độc giả thành công!',
+            circulationStatus: updatedStatus
+        });
+    } catch (error) {
+        await connection.rollback();
+        console.error('Lỗi khi mở khóa sớm quyền mượn:', error);
+        res.status(500).json({ message: 'Lỗi server khi mở khóa sớm quyền mượn' });
     } finally {
         connection.release();
     }

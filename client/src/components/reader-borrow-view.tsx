@@ -30,6 +30,7 @@ import {
 import { optimizeMultiBookPickPath } from "@/lib/pick-path";
 import { Link, useSearchParams } from "react-router-dom";
 import { Html5Qrcode } from "html5-qrcode";
+import { stopHtml5QrcodeSafely } from "@/utils/cameraManager";
 
 interface BorrowRecord {
   id: number;
@@ -86,7 +87,19 @@ export function ReaderBorrowView() {
   const [returnSlipSearch, setReturnSlipSearch] = useState("");
   const [readerRules, setReaderRules] = useState<PublicReaderRules>(DEFAULT_READER_RULES);
   const [renewingId, setRenewingId] = useState<number | null>(null);
-  const [previewProofImg, setPreviewProofImg] = useState<{ url: string; title: string; time?: string; statusLabel?: string; auditor?: string; note?: string } | null>(null);
+  const [previewProofImg, setPreviewProofImg] = useState<{ url: string; urls?: string[]; title: string; time?: string; statusLabel?: string; auditor?: string; note?: string } | null>(null);
+
+  const parseProofUrls = (raw?: string | null): string[] => {
+    if (!raw) return [];
+    const s = String(raw).trim();
+    if (s.startsWith("[") && s.endsWith("]")) {
+      try {
+        const arr = JSON.parse(s);
+        if (Array.isArray(arr)) return arr.filter(Boolean);
+      } catch {}
+    }
+    return [s];
+  };
 
   // Scanner & Mini Map States
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -241,14 +254,7 @@ export function ReaderBorrowView() {
   // Clean up camera on unmount
   useEffect(() => {
     return () => {
-      if (html5QrCodeRef.current) {
-        try {
-          if (html5QrCodeRef.current.isScanning) {
-            html5QrCodeRef.current.stop().catch(console.error);
-          }
-          html5QrCodeRef.current.clear();
-        } catch (e) {}
-      }
+      stopHtml5QrcodeSafely(html5QrCodeRef, "reader-qr-reader-viewport");
     };
   }, []);
 
@@ -289,14 +295,7 @@ export function ReaderBorrowView() {
   };
 
   const stopCameraScanner = async () => {
-    if (html5QrCodeRef.current) {
-      try {
-        if (html5QrCodeRef.current.isScanning) {
-          await html5QrCodeRef.current.stop();
-        }
-        html5QrCodeRef.current.clear();
-      } catch (e) {}
-    }
+    await stopHtml5QrcodeSafely(html5QrCodeRef, "reader-qr-reader-viewport");
     setIsCameraActive(false);
   };
 
@@ -1371,24 +1370,29 @@ export function ReaderBorrowView() {
                                     Xác nhận: {new Date(h.drop_box_audited_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} {new Date(h.drop_box_audited_at).toLocaleDateString("vi-VN")}
                                   </span>
                                 )}
-                                {h.drop_box_proof_image && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewProofImg({
-                                        url: h.drop_box_proof_image!,
-                                        title: h.book_title,
-                                        time: h.drop_box_at ? new Date(h.drop_box_at).toLocaleString("vi-VN") : undefined,
-                                        statusLabel: isPendingAudit ? "Chờ Thủ thư kiểm kê" : h.drop_box_status === "damaged" ? "Báo hư hại sách" : "Đã xác nhận nguyên vẹn",
-                                        auditor: h.drop_box_audited_by_name,
-                                        note: h.drop_box_audit_note
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline w-fit cursor-pointer"
-                                  >
-                                    <Eye className="h-2.5 w-2.5" /> Ảnh minh chứng
-                                  </button>
-                                )}
+                                {(() => {
+                                  const pList = parseProofUrls(h.drop_box_proof_image);
+                                  if (pList.length === 0) return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewProofImg({
+                                          url: pList[0],
+                                          urls: pList,
+                                          title: h.book_title,
+                                          time: h.drop_box_at ? new Date(h.drop_box_at).toLocaleString("vi-VN") : undefined,
+                                          statusLabel: isPendingAudit ? "Chờ Thủ thư kiểm kê" : h.drop_box_status === "damaged" ? "Báo hư hại sách" : "Đã xác nhận nguyên vẹn",
+                                          auditor: h.drop_box_audited_by_name,
+                                          note: h.drop_box_audit_note
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline w-fit cursor-pointer"
+                                    >
+                                      <Eye className="h-2.5 w-2.5" /> Ảnh minh chứng {pList.length > 1 ? `(${pList.length})` : ""}
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             ) : (
                               <div className="flex flex-col text-[11px]">
@@ -1853,30 +1857,35 @@ export function ReaderBorrowView() {
                                 <p className="font-mono text-[11px] text-foreground">
                                   {d.drop_box_at ? new Date(d.drop_box_at).toLocaleString("vi-VN") : "—"}
                                 </p>
-                                {d.drop_box_proof_image && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewProofImg({
-                                        url: d.drop_box_proof_image!,
-                                        title: d.book_title,
-                                        time: d.drop_box_at ? new Date(d.drop_box_at).toLocaleString("vi-VN") : undefined,
-                                        statusLabel: isPending
-                                          ? "Đang chờ Thủ thư kiểm kê"
-                                          : isIntact
-                                          ? "Đã xác nhận nguyên vẹn"
-                                          : isDamaged
-                                          ? "Phát hiện hư hại"
-                                          : "Báo thiếu sách",
-                                        auditor: d.drop_box_audited_by_name,
-                                        note: d.drop_box_audit_note
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline cursor-pointer"
-                                  >
-                                    <Eye className="h-3 w-3" /> Xem ảnh minh chứng
-                                  </button>
-                                )}
+                                {(() => {
+                                  const pList = parseProofUrls(d.drop_box_proof_image);
+                                  if (pList.length === 0) return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewProofImg({
+                                          url: pList[0],
+                                          urls: pList,
+                                          title: d.book_title,
+                                          time: d.drop_box_at ? new Date(d.drop_box_at).toLocaleString("vi-VN") : undefined,
+                                          statusLabel: isPending
+                                            ? "Đang chờ Thủ thư kiểm kê"
+                                            : isIntact
+                                            ? "Đã xác nhận nguyên vẹn"
+                                            : isDamaged
+                                            ? "Phát hiện hư hại"
+                                            : "Báo thiếu sách",
+                                          auditor: d.drop_box_audited_by_name,
+                                          note: d.drop_box_audit_note
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 hover:text-sky-800 underline cursor-pointer"
+                                    >
+                                      <Eye className="h-3 w-3" /> Xem ảnh minh chứng {pList.length > 1 ? `(${pList.length})` : ""}
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             </TableCell>
                             <TableCell className="text-xs">
@@ -2275,12 +2284,30 @@ export function ReaderBorrowView() {
             </DialogDescription>
           </DialogHeader>
           {previewProofImg && (
-            <div className="rounded-xl overflow-hidden border bg-slate-950 flex items-center justify-center max-h-[60vh]">
-              <img
-                src={previewProofImg.url}
-                alt="Ảnh minh chứng thả sách"
-                className="max-h-[60vh] w-auto object-contain"
-              />
+            <div className="space-y-3">
+              <div className="rounded-xl overflow-hidden border bg-slate-950 flex items-center justify-center max-h-[55vh]">
+                <img
+                  src={previewProofImg.url}
+                  alt="Ảnh minh chứng thả sách"
+                  className="max-h-[55vh] w-auto object-contain"
+                />
+              </div>
+              {previewProofImg.urls && previewProofImg.urls.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto py-1">
+                  {previewProofImg.urls.map((u, i) => (
+                    <img
+                      key={i}
+                      src={u}
+                      alt={`Ảnh #${i + 1}`}
+                      onClick={() => setPreviewProofImg((prev) => prev ? { ...prev, url: u } : null)}
+                      className={`h-12 w-16 object-cover rounded-md border-2 cursor-pointer transition-all ${
+                        previewProofImg.url === u ? "border-sky-500 scale-105 shadow-sm" : "border-slate-300 opacity-70 hover:opacity-100"
+                      }`}
+                      title={`Ảnh #${i + 1}/${previewProofImg.urls?.length} - Bấm để xem`}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>

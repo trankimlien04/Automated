@@ -329,7 +329,7 @@ async function initOwnerAndConfigTables() {
         // 15. Ensure Smart Book Drop columns, renewal_count & status in borrow_records
         try {
             await db.execute(
-                "ALTER TABLE borrow_records MODIFY COLUMN status ENUM('borrowing', 'returned', 'overdue', 'returned_drop_box') DEFAULT 'borrowing'"
+                "ALTER TABLE borrow_records MODIFY COLUMN status ENUM('borrowing', 'returned', 'overdue', 'returned_drop_box', 'closed_unreturned') DEFAULT 'borrowing'"
             );
         } catch (err) { }
 
@@ -375,7 +375,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error setting up drop box columns:', dropBoxErr.message);
         }
 
-        // 16. Ensure exit_passes table exists for Physical Security & Loss Prevention
+        // 16. Ensure exit_passes table exists for Electronic Borrow Receipts & Verification Slips
         await db.execute(`
             CREATE TABLE IF NOT EXISTS exit_passes (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -442,7 +442,7 @@ async function initOwnerAndConfigTables() {
                 template_type VARCHAR(50) NOT NULL,
                 title VARCHAR(255) NOT NULL,
                 content_preview TEXT NULL,
-                status ENUM('sent', 'delivered', 'failed', 'simulated') DEFAULT 'sent',
+                status ENUM('pending', 'sending', 'sent', 'delivered', 'failed', 'simulated', 'undetermined') NOT NULL DEFAULT 'pending',
                 error_message TEXT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
@@ -598,6 +598,11 @@ async function initOwnerAndConfigTables() {
             await ensureNotifColumn('user_preferences', 'email_receipts', 'TINYINT(1) NOT NULL DEFAULT 0');
             await ensureNotifColumn('notification_dispatches', 'dedup_key', 'VARCHAR(191) NULL');
             await ensureNotifColumn('notification_dispatches', 'event_type', 'VARCHAR(64) NULL');
+            await ensureNotifColumn('notification_dispatches', 'idempotency_key', 'VARCHAR(120) NULL UNIQUE');
+            await ensureNotifColumn('notification_dispatches', 'smtp_accepted_at', 'DATETIME NULL');
+            await ensureNotifColumn('notification_dispatches', 'smtp_response_code', 'VARCHAR(100) NULL');
+            await ensureNotifColumn('notification_dispatches', 'attempt_count', 'INT UNSIGNED NOT NULL DEFAULT 0');
+            await ensureNotifColumn('notification_dispatches', 'last_attempt_at', 'DATETIME NULL');
 
             const [idxRows] = await db.execute(
                 `SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_dispatches' AND INDEX_NAME = 'idx_notification_dispatches_dedup'`
@@ -668,7 +673,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error creating upload directories:', fsErr.message);
         }
 
-        console.log('✅ [INIT DB] Smart Library 4.0 Suite Ready: Maker-Checker, Non-Monetary Discipline, Smart Book Drop 24/7, Exit Passes, Multi-channel Notifications & Reset Tokens!');
+        console.log('✅ [INIT DB] Smart Library 4.0 Suite Ready: Maker-Checker, Non-Monetary Discipline, Smart Book Drop 24/7, Electronic Borrow Receipts, Multi-channel Notifications & Reset Tokens!');
     } catch (error) {
         console.error('⚠️ [INIT DB] Warning initializing owner/config tables:', error.message);
     }

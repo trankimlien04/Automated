@@ -262,7 +262,11 @@ export default function Dashboard() {
             { label: "Đang mượn sách", value: stats.currentlyBorrowing.toString(), icon: ArrowRightLeft, accent: "var(--chart-3)", sub: `${stats.overdueCount} trễ hạn` },
             { label: "Đặt trước chờ sách", value: stats.activeReservations.toString(), icon: Clock, accent: "var(--chart-2)", sub: "Đang xếp hàng đợi" }
           ].map((s, idx) => (
-            <Card key={idx} className="relative overflow-hidden">
+            <Card
+              key={idx}
+              className={`relative overflow-hidden ${idx % 2 === 0 ? "animate-float-slow" : "animate-float-reverse"}`}
+              style={{ animationDelay: `${idx * -1.5}s` }}
+            >
               <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${s.accent}, transparent)` }} />
               <CardContent className="p-5">
                 <div className="flex items-center justify-between">

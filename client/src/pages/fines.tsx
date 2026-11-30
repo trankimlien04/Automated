@@ -18,7 +18,8 @@ import {
   ArrowRight,
   RefreshCw,
   Wrench,
-  CalendarOff
+  CalendarOff,
+  Unlock
 } from "lucide-react";
 import api from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -114,19 +115,29 @@ export default function FinesPage() {
   const [records, setRecords] = useState<ViolationRecord[]>([]);
   const [circulationStatus, setCirculationStatus] = useState<CirculationStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filterMode, setFilterMode] = useState<"all" | "overdue" | "remediation" | "resolved">("all");
+  const [filterMode, setFilterMode] = useState<"all" | "overdue" | "suspended" | "remediation" | "resolved">("all");
 
-  // Resolve incident modal state (Librarian / Admin)
+  // Resolve incident modal state (Librarian / Admin / Owner)
   const [resolveTarget, setResolveTarget] = useState<ViolationRecord | null>(null);
   const [remediationNote, setRemediationNote] = useState("");
   const [restoreCopy, setRestoreCopy] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
+  // Early unlock suspension modal state (Librarian / Admin / Owner)
+  const [earlyUnlockTarget, setEarlyUnlockTarget] = useState<{
+    userId: number;
+    readerName: string;
+    cardNumber: string;
+    suspendedUntil: string | null;
+  } | null>(null);
+  const [earlyUnlockReason, setEarlyUnlockReason] = useState("");
+  const [isEarlyUnlocking, setIsEarlyUnlocking] = useState(false);
+
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const isReader = user?.role === "reader";
-  const canManageRemediation = user?.role === "admin" || user?.role === "librarian";
+  const canManageRemediation = user?.role === "librarian" || user?.role === "owner";
 
   const fetchData = async () => {
     setLoading(true);
@@ -153,6 +164,13 @@ export default function FinesPage() {
 
   const activeOverdueList = useMemo(() => records.filter(isActiveOverdueRecord), [records]);
   const pendingRemediationList = useMemo(() => records.filter(isPendingRemediationRecord), [records]);
+  const suspendedList = useMemo(
+    () =>
+      records.filter(
+        (r) => Boolean(r.suspended_until && new Date(r.suspended_until).getTime() > Date.now())
+      ),
+    [records]
+  );
   const resolvedList = useMemo(
     () => records.filter((r) => !isActiveOverdueRecord(r) && !isPendingRemediationRecord(r)),
     [records]
@@ -171,15 +189,27 @@ export default function FinesPage() {
 
   const displayedRecords = useMemo(() => {
     if (filterMode === "overdue") return activeOverdueList;
+    if (filterMode === "suspended") return suspendedList;
     if (filterMode === "remediation") return pendingRemediationList;
     if (filterMode === "resolved") return resolvedList;
     return records;
-  }, [records, activeOverdueList, pendingRemediationList, resolvedList, filterMode]);
+  }, [records, activeOverdueList, suspendedList, pendingRemediationList, resolvedList, filterMode]);
 
   const handleOpenResolveModal = (record: ViolationRecord) => {
     setResolveTarget(record);
     setRemediationNote("");
     setRestoreCopy(record.copy_status === "damaged");
+  };
+
+  const handleOpenEarlyUnlockModal = (record: ViolationRecord) => {
+    if (!record.user_id) return;
+    setEarlyUnlockTarget({
+      userId: record.user_id,
+      readerName: record.reader_name,
+      cardNumber: record.card_number,
+      suspendedUntil: record.suspended_until || null
+    });
+    setEarlyUnlockReason("");
   };
 
   const handleConfirmResolve = async () => {
@@ -199,6 +229,27 @@ export default function FinesPage() {
       toast.error(err.response?.data?.message || "Không thể xác nhận khắc phục hồ sơ này");
     } finally {
       setIsResolving(false);
+    }
+  };
+
+  const handleConfirmEarlyUnlock = async () => {
+    if (!earlyUnlockTarget) return;
+    if (!earlyUnlockReason.trim()) {
+      toast.error("Vui lòng nhập lý do mở khóa sớm theo quy chế thư viện.");
+      return;
+    }
+    setIsEarlyUnlocking(true);
+    try {
+      const res = await api.post(`/fines/readers/${earlyUnlockTarget.userId}/early-unlock`, {
+        reason: earlyUnlockReason.trim()
+      });
+      toast.success(res.data?.message || "Đã mở khóa sớm quyền mượn cho độc giả!");
+      setEarlyUnlockTarget(null);
+      await fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Không thể mở khóa sớm cho độc giả này");
+    } finally {
+      setIsEarlyUnlocking(false);
     }
   };
 
@@ -376,6 +427,7 @@ export default function FinesPage() {
             {[
               { id: "all", label: `Tất cả (${records.length})` },
               { id: "overdue", label: `Quá hạn chưa trả (${activeOverdueList.length})` },
+              { id: "suspended", label: `Đang tạm ngưng (${suspendedList.length})` },
               { id: "remediation", label: `Chờ khắc phục hiện vật (${pendingRemediationList.length})` },
               { id: "resolved", label: `Đã xử lý (${resolvedList.length})` }
             ].map((tab) => (
@@ -430,12 +482,25 @@ export default function FinesPage() {
                         <div className="font-semibold text-foreground">{r.reader_name}</div>
                         <div className="text-[11px] font-mono text-muted-foreground">{r.card_number}</div>
                         {readerSuspendedNow && (
-                          <Badge
-                            variant="outline"
-                            className="mt-1 text-[10px] py-0 px-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300"
-                          >
-                            Đình chỉ đến {new Date(r.suspended_until!).toLocaleDateString("vi-VN")}
-                          </Badge>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] py-0 px-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300"
+                            >
+                              Đình chỉ đến {new Date(r.suspended_until!).toLocaleDateString("vi-VN")}
+                            </Badge>
+                            {canManageRemediation && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-5 px-1.5 text-[10px] text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 hover:text-amber-800"
+                                onClick={() => handleOpenEarlyUnlockModal(r)}
+                                title="Mở khóa sớm quyền mượn theo thẩm quyền quy chế"
+                              >
+                                <Unlock className="h-2.5 w-2.5 mr-0.5" /> Mở sớm
+                              </Button>
+                            )}
+                          </div>
                         )}
                       </TableCell>
 
@@ -565,10 +630,38 @@ export default function FinesPage() {
                               </span>
                             )}
                           </div>
+                        ) : readerSuspendedNow && canManageRemediation ? (
+                          <div className="flex flex-col items-end gap-1">
+                            <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                              Đang đình chỉ
+                            </Badge>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 text-[10px] px-2 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 gap-1"
+                              onClick={() => handleOpenEarlyUnlockModal(r)}
+                            >
+                              <Unlock className="h-3 w-3" />
+                              Mở khóa sớm
+                            </Button>
+                          </div>
                         ) : (
-                          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                            ✓ Đã hoàn tất hồ sơ
-                          </span>
+                          <div className="space-y-1 text-right">
+                            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block">
+                              ✓ Đã hoàn tất hồ sơ
+                            </span>
+                            {readerSuspendedNow && canManageRemediation && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-6 text-[10px] px-2 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 gap-1"
+                                onClick={() => handleOpenEarlyUnlockModal(r)}
+                              >
+                                <Unlock className="h-3 w-3" />
+                                Mở khóa sớm
+                              </Button>
+                            )}
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -648,6 +741,72 @@ export default function FinesPage() {
             </Button>
             <Button onClick={handleConfirmResolve} disabled={isResolving}>
               {isResolving ? "Đang xác nhận..." : "Xác nhận đã khắc phục"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Librarian / Admin / Owner Early Unlock Dialog */}
+      <Dialog open={Boolean(earlyUnlockTarget)} onOpenChange={(open) => !open && setEarlyUnlockTarget(null)}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <Unlock className="h-5 w-5" />
+              Mở khóa sớm quyền mượn sách
+            </DialogTitle>
+            <DialogDescription>
+              Thao tác này dành cho người có thẩm quyền (Thủ thư, Quản trị viên IT, Ban Giám đốc) phê duyệt miễn giảm thời hạn tạm ngưng mượn theo quy chế thư viện.
+            </DialogDescription>
+          </DialogHeader>
+
+          {earlyUnlockTarget && (
+            <div className="space-y-4 py-1 text-xs">
+              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 space-y-1">
+                <p>
+                  <strong>Độc giả:</strong> {earlyUnlockTarget.readerName} ({earlyUnlockTarget.cardNumber})
+                </p>
+                {earlyUnlockTarget.suspendedUntil && (
+                  <p>
+                    <strong>Thời hạn đình chỉ hiện tại:</strong> Hết ngày{" "}
+                    {new Date(earlyUnlockTarget.suspendedUntil).toLocaleDateString("vi-VN")}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="early-unlock-reason" className="text-xs font-semibold">
+                  Lý do mở khóa sớm theo quy chế <span className="text-destructive">*</span>
+                </Label>
+                <Textarea
+                  id="early-unlock-reason"
+                  rows={3}
+                  value={earlyUnlockReason}
+                  onChange={(e) => setEarlyUnlockReason(e.target.value)}
+                  placeholder="Ví dụ: Độc giả có đơn giải trình chính đáng và đã được Ban Giám đốc chấp thuận miễn giảm thời hạn kỷ luật..."
+                />
+              </div>
+
+              <div className="p-3 rounded-lg border bg-muted/40 text-[11px] text-muted-foreground space-y-1">
+                <p className="font-medium text-foreground">Quy định bảo toàn dữ liệu & kiểm toán:</p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  <li>Hệ thống lưu vết người mở khóa, thời điểm và lý do vào Nhật ký kiểm toán (Activity Logs).</li>
+                  <li>Lịch sử các lần trễ hạn và biên bản trước đó vẫn được bảo toàn nguyên vẹn 100%.</li>
+                  <li>Nếu độc giả vẫn còn sách quá hạn chưa trả, hệ thống sẽ từ chối mở khóa cho đến khi sách được hoàn trả.</li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEarlyUnlockTarget(null)} disabled={isEarlyUnlocking}>
+              Hủy
+            </Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={handleConfirmEarlyUnlock}
+              disabled={isEarlyUnlocking}
+            >
+              {isEarlyUnlocking ? "Đang xử lý..." : "Xác nhận mở khóa sớm"}
             </Button>
           </DialogFooter>
         </DialogContent>

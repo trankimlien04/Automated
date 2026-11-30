@@ -34,14 +34,14 @@ router.get('/dispatch-history', authenticateToken, notificationController.getDis
 router.get('/preferences', authenticateToken, notificationController.getNotificationPreferences);
 router.put('/preferences', authenticateToken, notificationController.updateNotificationPreferences);
 
-// Inspect or verify live SMTP server configuration
-router.get('/smtp-status', authenticateToken, requireRole(['admin', 'librarian', 'owner']), notificationController.getSmtpStatus);
-router.post('/smtp-verify', authenticateToken, requireRole(['admin', 'librarian', 'owner']), notificationController.verifySmtpConnection);
+// Inspect or verify live SMTP server configuration (Only Admin & Owner)
+router.get('/smtp-status', authenticateToken, requireRole(['admin', 'owner']), notificationController.getSmtpStatus);
+router.post('/smtp-verify', authenticateToken, requireRole(['admin', 'owner']), notificationController.verifySmtpConnection);
 router.put('/smtp-config', authenticateToken, requireRole(['admin', 'owner']), notificationController.updateSmtpConfig);
 router.delete('/smtp-config', authenticateToken, requireRole(['admin', 'owner']), notificationController.resetSmtpConfig);
 
-// Test send an email notification (Staff / Owner)
-router.post('/test-email', authenticateToken, requireRole(['admin', 'librarian', 'owner']), notificationController.testSendEmail);
+// Test send an email notification (Only Admin & Owner)
+router.post('/test-email', authenticateToken, requireRole(['admin', 'owner']), notificationController.testSendEmail);
 
 // Broadcast announcement / direct notification (Staff / Owner)
 router.post('/broadcast', authenticateToken, requireRole(['admin', 'librarian', 'owner']), notificationController.broadcastNotification);

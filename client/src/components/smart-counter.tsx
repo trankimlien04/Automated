@@ -18,6 +18,7 @@ import api from "@/services/api";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Html5Qrcode } from "html5-qrcode";
+import { stopHtml5QrcodeSafely } from "@/utils/cameraManager";
 import { ExitPassModal } from "@/components/exit-pass-modal";
 import { ReturnSlipModal, type ReturnSlipData } from "@/components/return-slip-modal";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -175,6 +176,7 @@ export function SmartCounter() {
 
   // Recent 5 History Records for Quick Desk Audit
   const [recentTransactions, setRecentTransactions] = useState<RecentTransaction[]>([]);
+  const [workspaceTab, setWorkspaceTab] = useState<"basket" | "borrowing" | "documents">("basket");
 
   const formatViDate = (val?: string | null) => {
     if (!val) return "—";
@@ -1139,26 +1141,7 @@ export function SmartCounter() {
 
   // Camera Scanner Functions
   const disableCameraStream = async () => {
-    if (html5QrCodeRef.current) {
-      try {
-        if (html5QrCodeRef.current.isScanning) {
-          await html5QrCodeRef.current.stop();
-        }
-        html5QrCodeRef.current.clear();
-      } catch (e) {}
-      html5QrCodeRef.current = null;
-    }
-    const container = document.getElementById("smart-counter-camera");
-    if (container) {
-      const videos = container.querySelectorAll("video");
-      videos.forEach((v) => {
-        if (v.srcObject) {
-          const stream = v.srcObject as MediaStream;
-          stream.getTracks().forEach((t) => t.stop());
-          v.srcObject = null;
-        }
-      });
-    }
+    await stopHtml5QrcodeSafely(html5QrCodeRef, "smart-counter-camera");
     setIsCameraRunning(false);
   };
 
@@ -1308,10 +1291,10 @@ export function SmartCounter() {
         </CardContent>
       </Card>
 
-      {/* 2. ERGONOMIC 3-COLUMN WORKSPACE */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* COLUMN 1: READER CONTEXT PANEL (3 cols) */}
-        <Card className="lg:col-span-3 border-border shadow-xs flex flex-col">
+      {/* 2. BALANCED 2-COLUMN WORKSPACE (OPTION 2: COMPACT READER + CHECKOUT LEFT | TABBED WORKSPACE RIGHT) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* LEFT COLUMN (4 cols): COMPACT READER PROFILE + SETTLEMENT & COMPLETE */}
+        <Card className="lg:col-span-4 border-border shadow-xs flex flex-col">
           <CardHeader className="py-3 px-4 border-b border-border/60 bg-muted/20">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -1323,7 +1306,7 @@ export function SmartCounter() {
                   variant="ghost"
                   size="sm"
                   onClick={handleResetDesk}
-                  className="h-6 text-[11px] px-1.5 text-muted-foreground hover:text-destructive"
+                  className="h-6 text-[11px] px-1.5 text-muted-foreground hover:text-destructive cursor-pointer"
                   title="Đổi bạn đọc khác (Esc)"
                 >
                   Đổi [Esc]
@@ -1332,33 +1315,35 @@ export function SmartCounter() {
             </div>
           </CardHeader>
 
-          <CardContent className="p-4 flex-1 flex flex-col justify-between">
+          <CardContent className="p-4 space-y-4">
             {currentReader ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
+                {/* Reader Identity */}
                 <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-full bg-gradient-to-br from-primary to-emerald-600 text-white flex items-center justify-center text-base font-bold shadow-xs shrink-0">
+                  <div className="h-11 w-11 rounded-full bg-gradient-to-br from-primary to-emerald-600 text-white flex items-center justify-center text-base font-bold shadow-xs shrink-0">
                     {currentReader.full_name?.split(" ").slice(-1)[0][0] || "U"}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-bold text-sm text-foreground truncate">{currentReader.full_name}</p>
                     <p className="text-xs font-mono text-primary font-semibold">{currentReader.card_number}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <Badge variant="outline" className={`text-[10px] py-0 px-1.5 ${currentReader.status === "active" ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30" : "bg-destructive/10 text-destructive border-destructive/30"}`}>
                         {currentReader.status === "active" ? "Thẻ hoạt động" : "Bị khóa"}
                       </Badge>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground truncate">
                         {currentReader.phone || currentReader.email || ""}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-2 text-xs">
+                {/* Compact Circulation Status Box */}
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/60 space-y-2 text-xs">
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground">Đang giữ:</span>
                     <span className="font-bold text-foreground">{currentReader.activeBorrowCount || 0} / {currentReader.maxBooksAllowed || 5} cuốn</span>
                   </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-border/40">
+                  <div className="flex justify-between items-center pt-1.5 border-t border-border/40">
                     <span className="text-muted-foreground">Quyền lưu thông:</span>
                     {currentReader.canBorrow ? (
                       <Badge variant="outline" className="text-[10px] py-0 px-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-semibold">
@@ -1371,7 +1356,7 @@ export function SmartCounter() {
                     )}
                   </div>
                   {((currentReader.overdueLoansCount || 0) > 0 || currentReader.circulationStatus?.isOverdue) && (
-                    <div className="pt-2 border-t border-border/60 space-y-1">
+                    <div className="pt-2 border-t border-border/60 space-y-0.5">
                       <div className="flex justify-between items-center text-destructive font-semibold">
                         <span>Đang quá hạn:</span>
                         <span>{currentReader.circulationStatus?.overdueCount || currentReader.overdueLoansCount} cuốn</span>
@@ -1405,111 +1390,288 @@ export function SmartCounter() {
                   )}
                 </div>
 
-                {/* Danh sách sách đang giữ & Nút trả nhanh */}
-                {currentReader.activeBorrows && currentReader.activeBorrows.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-foreground flex items-center gap-1 uppercase tracking-wider">
-                        <BookOpen className="h-3.5 w-3.5 text-primary" />
-                        <span>Sách đang giữ ({currentReader.activeBorrows.length})</span>
-                      </p>
-                      <Button
+                {/* Compact Quick Alert Chips (Reservations / DropBox Pending) */}
+                {((currentReader.readyReservations?.length || 0) > 0 || (currentReader.dropBoxPendingLoans?.length || 0) > 0) && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {currentReader.readyReservations && currentReader.readyReservations.length > 0 && (
+                      <button
                         type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={handleReturnAllBorrows}
-                        className="h-6 text-[11px] px-1.5 font-bold text-amber-600 hover:text-amber-700 hover:bg-amber-500/10 cursor-pointer"
-                        title="Đưa toàn bộ sách đang giữ vào giỏ để nhận trả"
+                        onClick={() => setWorkspaceTab("borrowing")}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 text-primary border border-primary/25 text-[11px] font-semibold hover:bg-primary/15 cursor-pointer"
                       >
-                        <ArrowRightLeft className="h-3 w-3 mr-1" />
-                        <span>Trả tất cả</span>
-                      </Button>
-                    </div>
-
-                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                      {currentReader.activeBorrows.map((loan) => {
-                        const inBasket = basket.some(b => b.copyQr === loan.qr_code);
-                        const isOverdue = (loan.overdue_days || 0) > 0;
-                        const loanSlipCode = resolveLoanSlipCode(loan.qr_code, loan.pass_code);
-                        return (
-                          <div
-                            key={loan.id}
-                            className={`p-2 rounded-lg border text-xs space-y-1 transition-colors ${
-                              inBasket
-                                ? "bg-amber-500/10 border-amber-500/30"
-                                : isOverdue
-                                ? "bg-destructive/5 border-destructive/20"
-                                : "bg-card border-border/60"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-1.5">
-                              <span className="font-semibold text-foreground truncate flex-1" title={loan.book_title}>
-                                {loan.book_title}
-                              </span>
-                              {inBasket ? (
-                                <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold shrink-0">
-                                  Đã vào giỏ
-                                </Badge>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => addLoanToReturnBasket({ ...loan, pass_code: loanSlipCode })}
-                                  className="h-5 text-[10px] px-2 py-0 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 font-bold shrink-0 cursor-pointer"
-                                >
-                                  Trả sách
-                                </Button>
-                              )}
-                            </div>
-
-                            <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono">
-                              <span>Mã: {loan.qr_code}</span>
-                              {isOverdue ? (
-                                <span className="text-destructive font-semibold">
-                                  Quá hạn {loan.overdue_days} ngày (Cần trả)
-                                </span>
-                              ) : (
-                                <span>Hạn: {new Date(loan.due_date).toLocaleDateString("vi-VN")}</span>
-                              )}
-                            </div>
-
-                            {loanSlipCode && (
-                              <div className="flex items-center justify-between text-[10px] pt-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleVerifyAndOpenBorrowSlip(loanSlipCode)}
-                                  className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                                  title="Bấm để xem Phiếu mượn gốc"
-                                >
-                                  <QrCode className="h-3 w-3 shrink-0" />
-                                  <span>Phiếu: {loanSlipCode}</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                        <Sparkles className="h-3 w-3" />
+                        {currentReader.readyReservations.length} sách đặt trước chờ lấy
+                      </button>
+                    )}
+                    {currentReader.dropBoxPendingLoans && currentReader.dropBoxPendingLoans.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBookDropModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold hover:bg-amber-500/15 cursor-pointer"
+                      >
+                        <Inbox className="h-3 w-3" />
+                        {currentReader.dropBoxPendingLoans.length} sách chờ kiểm Hòm 24/7
+                      </button>
+                    )}
                   </div>
                 )}
+              </div>
+            ) : (
+              basket.some(i => i.actionType === "borrow") ? (
+                <div className="py-5 px-3 text-center flex flex-col items-center justify-center space-y-2.5">
+                  <div className="h-11 w-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 flex items-center justify-center animate-bounce">
+                    <Scan className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                      Chờ quét Thẻ Độc Giả
+                    </p>
+                    <p className="text-[11px] text-muted-foreground max-w-[230px] leading-relaxed mx-auto">
+                      Đang có <strong>{basket.filter(i => i.actionType === "borrow").length} ấn phẩm MƯỢN MỚI</strong> trong giỏ. Quét thẻ bạn đọc để gắn hồ sơ!
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 text-center text-muted-foreground flex flex-col items-center justify-center space-y-2">
+                  <div className="h-10 w-10 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
+                    <User className="h-5 w-5" />
+                  </div>
+                  <p className="text-xs font-medium text-foreground">Chưa có độc giả</p>
+                  <p className="text-[11px] text-muted-foreground max-w-[220px]">
+                    Quét Thẻ độc giả hoặc Tem gáy sách để tự động nhận diện nghiệp vụ <strong>Mượn / Trả</strong>.
+                  </p>
+                </div>
+              )
+            )}
 
-                {/* Phiếu mượn nháp online của độc giả */}
-                {currentReader.activeDraft && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 uppercase tracking-wider">
-                        <Zap className="h-3.5 w-3.5" /> Phiếu mượn nháp (24h):
-                      </p>
-                      <code className="text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 px-1 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
-                        {currentReader.activeDraft.draft_code}
-                      </code>
+            {/* Integrated Settlement & Confirmation Section */}
+            <div className="pt-3.5 border-t border-border/70 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                  <CreditCard className="h-3.5 w-3.5 text-primary" />
+                  Đối Soát &amp; Xác Nhận
+                </span>
+                {currentReader && (
+                  <span className={`text-[11px] font-bold ${currentReader.canBorrow ? "text-emerald-600" : "text-destructive"}`}>
+                    {currentReader.canBorrow ? "Đủ điều kiện" : "Hạn chế mượn"}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded-lg bg-emerald-500/8 border border-emerald-500/20 flex items-center justify-between">
+                  <span className="text-muted-foreground">Mượn mới:</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm">{borrowCount}</span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-amber-500/8 border border-amber-500/20 flex items-center justify-between">
+                  <span className="text-muted-foreground">Nhận trả:</span>
+                  <span className="font-bold text-amber-700 dark:text-amber-400 text-sm">{returnCount}</span>
+                </div>
+              </div>
+
+              {returnCount > 0 && (() => {
+                const returnItems = basket.filter(i => i.actionType === "return");
+                const uniqueSlips = Array.from(new Set(returnItems.map(i => i.borrowSlipCode).filter(Boolean))) as string[];
+                const normalCount = returnItems.filter(i => !i.returnCondition || i.returnCondition === "normal").length;
+                const damagedCount = returnItems.filter(i => i.returnCondition === "damaged").length;
+                const lostCount = returnItems.filter(i => i.returnCondition === "lost").length;
+
+                return (
+                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1 text-[11px]">
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground">Kiểm tra trả ({new Date().toLocaleDateString("vi-VN")}):</span>
+                      <span className="font-semibold text-right">
+                        {normalCount > 0 ? `${normalCount} tốt` : ""}
+                        {damagedCount > 0 ? `${normalCount > 0 ? ", " : ""}${damagedCount} hỏng` : ""}
+                        {lostCount > 0 ? `${normalCount + damagedCount > 0 ? ", " : ""}${lostCount} mất` : ""}
+                      </span>
                     </div>
+                    {uniqueSlips.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {uniqueSlips.map(code => (
+                          <code key={code} className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-mono text-[10px] font-bold">
+                            {code}
+                          </code>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
-                    <div className="p-2.5 rounded-lg bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/40 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[11px] text-muted-foreground">Quét tại kệ:</span>
-                        <Badge variant="outline" className={`text-[10px] py-0 px-1.5 ${
+              <div className="space-y-2 pt-1">
+                {basket.length > 0 ? (
+                  <Button
+                    onClick={handleCompleteSession}
+                    disabled={isSubmitting}
+                    className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm gap-2 shadow-sm cursor-pointer"
+                  >
+                    {isSubmitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    <span>HOÀN TẤT PHIÊN [F9]</span>
+                  </Button>
+                ) : currentReader?.activeDraft ? (
+                  currentReader.activeDraft.all_verified ? (
+                    <Button
+                      disabled={isSubmitting}
+                      onClick={() => handleQuickApproveDraft(currentReader.activeDraft.draft_code)}
+                      className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-sm gap-2 shadow-sm cursor-pointer"
+                    >
+                      {isSubmitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                      <span>Duyệt &amp; Cấp Phiếu Mượn Ngay</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() => handleOpenDraftByCode(currentReader.activeDraft.draft_code)}
+                      className="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white font-bold text-sm gap-2 shadow-sm cursor-pointer"
+                    >
+                      <QrCode className="h-4 w-4" />
+                      <span>Quét Tem Sách &amp; Duyệt Phiếu</span>
+                    </Button>
+                  )
+                ) : (
+                  <Button
+                    onClick={handleCompleteSession}
+                    disabled={true}
+                    className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm gap-2 shadow-sm"
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>HOÀN TẤT PHIÊN [F9]</span>
+                  </Button>
+                )}
+
+                <div className="flex gap-2">
+                  {currentReader?.activeDraft && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 h-8 text-[11px] gap-1 border-indigo-300 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 font-semibold cursor-pointer"
+                      onClick={() => handleOpenDraftByCode(currentReader.activeDraft.draft_code)}
+                    >
+                      <Search className="h-3 w-3" /> Đổi Mã Bản Sao
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetDesk}
+                    disabled={isSubmitting || (basket.length === 0 && !currentReader)}
+                    className="flex-1 h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Làm mới quầy [Esc]
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* RIGHT COLUMN (8 cols): TABBED WORKSPACE (BASKET & DRAFT | ACTIVE BORROWS | DOCUMENTS & HISTORY) */}
+        <Card className="lg:col-span-8 border-border shadow-xs flex flex-col min-h-[460px]">
+          <CardHeader className="py-2.5 px-4 border-b border-border/60 bg-muted/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceTab("basket")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    workspaceTab === "basket"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Giỏ giao dịch &amp; Phiếu nháp</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    workspaceTab === "basket" ? "bg-white/20 text-white" : "bg-muted-foreground/15 text-foreground"
+                  }`}>
+                    {basket.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceTab("borrowing")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    workspaceTab === "borrowing"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <span>Sách đang mượn</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    workspaceTab === "borrowing" ? "bg-white/20 text-white" : "bg-muted-foreground/15 text-foreground"
+                  }`}>
+                    {currentReader?.activeBorrows?.length || 0}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceTab("documents")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    workspaceTab === "documents"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <span>Lịch sử chứng từ</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    workspaceTab === "documents" ? "bg-white/20 text-white" : "bg-muted-foreground/15 text-foreground"
+                  }`}>
+                    {(currentReader?.exitPasses?.length || 0) + (currentReader?.returnSlips?.length || 0)}
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {workspaceTab === "basket" && basket.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setBasket([])}
+                    className="h-7 text-xs px-2 text-muted-foreground hover:text-destructive cursor-pointer"
+                  >
+                    Xóa giỏ
+                  </Button>
+                )}
+                {workspaceTab === "borrowing" && currentReader?.activeBorrows && currentReader.activeBorrows.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      handleReturnAllBorrows();
+                      setWorkspaceTab("basket");
+                    }}
+                    className="h-7 text-xs px-2.5 font-bold border-amber-500/40 text-amber-700 hover:bg-amber-500/10 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="h-3 w-3 mr-1" />
+                    Trả tất cả
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="p-4 flex-1 flex flex-col gap-3">
+            {/* TAB 1: BASKET & ACTIVE ONLINE DRAFT */}
+            {workspaceTab === "basket" && (
+              <>
+                {/* Unified Online Draft Banner (shown cleanly at top without duplicating in left column) */}
+                {currentReader?.activeDraft && (
+                  <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800/50 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 uppercase tracking-wide">
+                          <Zap className="h-3.5 w-3.5" />
+                          Phiếu mượn nháp 24h
+                        </span>
+                        <code className="text-xs font-mono font-bold bg-background text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                          {currentReader.activeDraft.draft_code}
+                        </code>
+                        <Badge variant="outline" className={`text-[11px] py-0 px-2 ${
                           currentReader.activeDraft.all_verified
                             ? "bg-emerald-50 text-emerald-700 border-emerald-300 font-semibold"
                             : "bg-amber-50 text-amber-700 border-amber-300 font-semibold"
@@ -1520,642 +1682,519 @@ export function SmartCounter() {
                         </Badge>
                       </div>
 
-                      <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                        {currentReader.activeDraft.items?.map((it: any, idx: number) => (
-                          <div key={it.item_id || idx} className="text-xs p-1.5 rounded bg-background border flex items-center justify-between gap-1.5">
-                            <span className="truncate font-medium flex-1">{it.book_title}</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {basket.length === 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs gap-1 border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-semibold cursor-pointer"
+                            onClick={() => handleLoadDraftToBasket(currentReader.activeDraft)}
+                          >
+                            <Zap className="h-3 w-3" /> Nạp vào giỏ
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs gap-1 border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-semibold cursor-pointer"
+                          onClick={() => handleOpenDraftByCode(currentReader.activeDraft.draft_code)}
+                        >
+                          <Search className="h-3 w-3" /> Kiểm tra / Đổi mã
+                        </Button>
+                      </div>
+                    </div>
+
+                    {basket.length === 0 && currentReader.activeDraft.items?.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {currentReader.activeDraft.items.map((it: any, idx: number) => (
+                          <div key={it.item_id || idx} className="text-xs px-2.5 py-1.5 rounded-lg bg-background border border-indigo-200/60 flex items-center justify-between gap-2">
+                            <span className="truncate font-medium text-foreground">{it.book_title}</span>
                             {it.copy_qr_code ? (
-                              <Badge className="bg-emerald-600 text-white text-[9px] py-0 px-1 h-3.5 font-mono shrink-0">
+                              <Badge className="bg-emerald-600 text-white text-[10px] py-0 px-1.5 font-mono shrink-0">
                                 ✓ {it.copy_qr_code}
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="text-amber-700 border-amber-300 text-[9px] py-0 px-1 h-3.5 shrink-0">
+                              <Badge variant="outline" className="text-amber-700 border-amber-300 text-[10px] py-0 px-1.5 shrink-0">
                                 Chưa quét
                               </Badge>
                             )}
                           </div>
                         ))}
                       </div>
-
-                      <div className="flex flex-col gap-1.5 pt-1">
-                        {currentReader.activeDraft.all_verified ? (
-                          <>
-                            <Button
-                              size="sm"
-                              disabled={isSubmitting}
-                              className="w-full h-8 text-xs font-bold gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs cursor-pointer"
-                              onClick={() => handleQuickApproveDraft(currentReader.activeDraft.draft_code)}
-                              title="Duyệt ngay theo mã bản sao độc giả đã quét tại kệ và cấp Phiếu mượn chính thức"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Duyệt & Cấp Phiếu Mượn Ngay</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="w-full h-7 text-[11px] gap-1 border-indigo-300 text-indigo-700 hover:bg-indigo-50 font-semibold cursor-pointer"
-                              onClick={() => handleOpenDraftByCode(currentReader.activeDraft.draft_code)}
-                              title="Mở bảng chi tiết để kiểm tra hoặc đổi sang mã bản sao QR khác"
-                            >
-                              <Search className="h-3 w-3" /> Kiểm Tra / Đổi Mã Bản Sao
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            size="sm"
-                            className="w-full h-8 text-xs font-bold gap-1.5 bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white shadow-xs cursor-pointer"
-                            onClick={() => handleOpenDraftByCode(currentReader.activeDraft.draft_code)}
-                            title="Mở bảng quét mã bản sao vật lý tại quầy và duyệt cho mượn"
-                          >
-                            <QrCode className="h-3.5 w-3.5" />
-                            <span>Quét Tem Sách & Duyệt Phiếu</span>
-                          </Button>
-                        )}
-                      </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
-                {/* Lịch sử Phiếu mượn chính thức (PM-BRW-...) của độc giả để Thủ thư đối soát khi cần */}
-                {currentReader.exitPasses && currentReader.exitPasses.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 uppercase tracking-wider">
-                        <QrCode className="h-3.5 w-3.5" /> Phiếu mượn đối soát ({currentReader.exitPasses.length}):
-                      </p>
-                    </div>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {currentReader.exitPasses.slice(0, 5).map((ep: any) => (
-                        <div
-                          key={ep.id || ep.pass_code}
-                          className="p-2 rounded-lg bg-emerald-500/5 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-mono font-bold text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
-                              {ep.pass_code}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground truncate">
-                              {ep.book_count || ep.items?.length || 1} cuốn • Mượn: {formatViDate(ep.borrowDate || ep.created_at)}
-                            </p>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-6 px-2 text-[10px] font-bold border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 shrink-0 cursor-pointer"
-                            onClick={() => {
-                              setExitPassData({
-                                ...ep,
-                                reader_name: ep.reader_name || currentReader.full_name,
-                                card_number: ep.card_number || currentReader.card_number,
-                                reader_phone: ep.reader_phone || currentReader.phone,
-                                reader_status: ep.reader_status || currentReader.status,
-                              });
-                              setExitPassModalOpen(true);
-                            }}
-                          >
-                            Xem Phiếu
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Phiếu trả sách điện tử (RT-...) trong hồ sơ độc giả */}
-                {currentReader.returnSlips && currentReader.returnSlips.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-sky-700 dark:text-sky-400 flex items-center gap-1 uppercase tracking-wider">
-                        <FileSpreadsheet className="h-3.5 w-3.5" /> Phiếu trả đối soát ({currentReader.returnSlips.length}):
-                      </p>
-                    </div>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {currentReader.returnSlips.slice(0, 5).map((rs) => (
-                        <div
-                          key={rs.id || rs.return_code}
-                          className="p-2 rounded-lg bg-sky-500/5 border border-sky-500/25 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-mono font-bold text-[11px] text-sky-700 dark:text-sky-400 truncate">
-                              {rs.return_code}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground truncate">
-                              {rs.book_count || rs.items?.length || 1} cuốn • {rs.return_method === "drop_box" ? "Hòm 24/7" : "Tại quầy"} • {formatViDate(rs.returned_at || rs.created_at)}
-                            </p>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-6 px-2 text-[10px] font-bold border-sky-500/40 text-sky-700 hover:bg-sky-500/10 shrink-0 cursor-pointer"
-                            onClick={() => {
-                              setReturnSlipData({
-                                ...rs,
-                                reader_name: rs.reader_name || currentReader.full_name,
-                                card_number: rs.card_number || currentReader.card_number,
-                                reader_phone: rs.reader_phone || currentReader.phone,
-                                reader_status: rs.reader_status || currentReader.status,
-                              });
-                              setReturnSlipModalOpen(true);
-                            }}
-                          >
-                            Xem Phiếu
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Lịch sử giao dịch mượn trả trong hồ sơ độc giả */}
-                {currentReader.recentHistory && currentReader.recentHistory.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 uppercase tracking-wider">
-                        <Clock className="h-3.5 w-3.5 text-primary" /> Lịch sử giao dịch ({currentReader.recentHistory.length}):
-                      </p>
-                    </div>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                      {currentReader.recentHistory.slice(0, 8).map((tx: any) => {
-                        const isReturned = tx.status === "returned";
-                        const isDropPending = tx.status === "returned_drop_box";
-                        return (
-                          <div
-                            key={`hist-${tx.id}`}
-                            className="p-2 rounded-lg bg-muted/30 border border-border/70 text-[11px] space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-semibold text-foreground truncate">{tx.book_title}</span>
-                              <Badge
-                                variant="outline"
-                                className={`text-[9px] px-1.5 py-0 shrink-0 ${
-                                  isReturned
-                                    ? "bg-sky-50 text-sky-700 border-sky-200"
-                                    : isDropPending
-                                    ? "bg-amber-50 text-amber-700 border-amber-200"
-                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                }`}
-                              >
-                                {isReturned ? "Đã trả" : isDropPending ? "Chờ kiểm hòm" : "Đang mượn"}
-                              </Badge>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                              <span>Mượn: {formatViDate(tx.borrow_date)}</span>
-                              {isReturned ? (
-                                <span>• Trả: {formatViDate(tx.return_date)}</span>
-                              ) : (
-                                <span>• Hạn: {formatViDate(tx.due_date)}</span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                              {tx.pass_code && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleVerifyAndOpenBorrowSlip(tx.pass_code)}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[9px] cursor-pointer"
-                                  title="Mở Phiếu mượn gốc"
-                                >
-                                  PM: {tx.pass_code}
-                                </button>
-                              )}
-                              {tx.return_slip_code && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenReturnSlipByCode(tx.return_slip_code)}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-mono font-bold text-[9px] cursor-pointer"
-                                  title="Mở Phiếu trả điện tử"
-                                >
-                                  PT: {tx.return_slip_code}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Sách đặt trước sẵn sàng nhận */}
-                {currentReader.readyReservations && currentReader.readyReservations.length > 0 && (
-                  <div className="space-y-1.5 pt-2 border-t border-border/60">
-                    <p className="text-[11px] font-bold text-primary flex items-center gap-1 uppercase tracking-wider">
-                      <Sparkles className="h-3.5 w-3.5" /> Có {currentReader.readyReservations.length} sách đặt trước chờ lấy:
-                    </p>
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                      {currentReader.readyReservations.map(resv => (
-                        <div key={resv.reservation_id} className="p-2 rounded bg-primary/5 border border-primary/20 text-xs flex items-center justify-between gap-2">
-                          <span className="truncate font-medium">{resv.book_title}</span>
-                          <span className="text-[10px] text-muted-foreground font-mono shrink-0">Kệ: {resv.book_location || "A1"}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Sách độc giả đã gửi hòm trả 24/7 chờ đối soát */}
-                {currentReader.dropBoxPendingLoans && currentReader.dropBoxPendingLoans.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/60">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 uppercase tracking-wider">
-                        <Inbox className="h-3.5 w-3.5" /> Đã gửi Hòm Trả 24/7 ({currentReader.dropBoxPendingLoans.length}):
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-6 text-[10px] px-2 py-0 border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950 font-bold cursor-pointer"
-                        onClick={() => setBookDropModalOpen(true)}
-                      >
-                        Đối soát hòm
-                      </Button>
-                    </div>
-
-                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-                      <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                        {currentReader.dropBoxPendingLoans.map((item: any, idx: number) => (
-                          <div key={item.id || idx} className="text-xs p-1.5 rounded bg-background border border-amber-200 dark:border-amber-900 flex items-center justify-between gap-1.5">
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate font-medium text-foreground">{item.book_title}</p>
-                              <p className="text-[10px] text-muted-foreground font-mono">
-                                {item.qr_code} • Thả lúc: {item.drop_box_at ? new Date(item.drop_box_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : ""} {item.drop_box_at ? new Date(item.drop_box_at).toLocaleDateString("vi-VN") : ""}
-                              </p>
-                            </div>
-                            <Badge variant="outline" className="text-[9px] py-0 px-1 border-amber-500/40 text-amber-700 dark:text-amber-400 shrink-0 font-medium">
-                              Chờ kiểm kê
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-[10px] text-amber-800 dark:text-amber-300 italic">
-                        * Đã ngừng tính hạn trả từ thời điểm độc giả thả vào hòm.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              basket.some(i => i.actionType === "borrow") ? (
-                <div className="py-6 px-3 text-center flex flex-col items-center justify-center space-y-3 flex-1">
-                  <div className="h-12 w-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 flex items-center justify-center animate-bounce">
-                    <Scan className="h-6 w-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                      Chờ quét Thẻ Độc Giả
-                    </p>
-                    <p className="text-[11px] text-muted-foreground max-w-[210px] leading-relaxed mx-auto">
-                      Đang có <strong>{basket.filter(i => i.actionType === "borrow").length} ấn phẩm MƯỢN MỚI</strong> trong giỏ. Vui lòng quét thẻ bạn đọc để gắn hồ sơ và hoàn tất!
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="py-8 text-center text-muted-foreground flex flex-col items-center justify-center space-y-2 flex-1">
-                  <div className="h-10 w-10 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
-                    <User className="h-5 w-5" />
-                  </div>
-                  <p className="text-xs font-medium text-foreground">Chưa có độc giả</p>
-                  <p className="text-[11px] text-muted-foreground max-w-[190px]">
-                    Quét Thẻ độc giả hoặc quét Tem gáy sách để hệ thống tự động nhận diện nghiệp vụ <strong>Mượn / Trả</strong>.
-                  </p>
-                </div>
-              )
-            )}
-          </CardContent>
-        </Card>
-
-        {/* COLUMN 2: ACTIVE BASKET WORKSPACE (6 cols) */}
-        <Card className="lg:col-span-6 border-border shadow-xs flex flex-col">
-          <CardHeader className="py-3 px-4 border-b border-border/60 bg-muted/20">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-primary" />
-                <span>Giỏ Giao Dịch Lượt Này ({basket.length} ấn phẩm)</span>
-              </CardTitle>
-              {basket.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setBasket([])}
-                  className="h-6 text-[11px] px-1.5 text-muted-foreground hover:text-destructive"
-                >
-                  Xóa giỏ
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-
-          <CardContent className="p-0 flex-1 flex flex-col">
-            {basket.length === 0 ? (
-              <div className="py-10 px-4 text-center text-muted-foreground flex flex-col items-center justify-center space-y-3 flex-1">
-                {currentReader?.activeDraft ? (
-                  <div className="p-5 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/20 border-2 border-indigo-400/40 text-center space-y-3 max-w-md w-full shadow-xs">
-                    <div className="h-11 w-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center mx-auto shadow-xs">
-                      <Zap className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-center gap-2">
-                        <Badge className="bg-indigo-600 text-white text-xs font-mono font-bold">
-                          {currentReader.activeDraft.draft_code}
-                        </Badge>
-                        <Badge variant="outline" className={`text-xs ${
-                          currentReader.activeDraft.all_verified
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-300 font-bold"
-                            : "bg-amber-50 text-amber-700 border-amber-300 font-semibold"
-                        }`}>
-                          {currentReader.activeDraft.all_verified ? "✓ Đã đối soát đủ" : `Chờ đối soát (${currentReader.activeDraft.verified_count || 0}/${currentReader.activeDraft.items?.length || 0})`}
-                        </Badge>
-                      </div>
-                      <p className="text-sm font-bold text-foreground mt-2">
-                        Độc giả có Phiếu Mượn Online ({currentReader.activeDraft.items?.length || 0} cuốn sách)
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {currentReader.activeDraft.all_verified
-                          ? "Bạn đọc đã tự nhặt và đối soát tem sách tại kệ. Bấm nút bên dưới để nạp sách vào giỏ và hoàn tất mượn trong 1 giây!"
-                          : "Bạn đọc đang giữ chỗ trực tuyến. Bấm để nạp sách vào giỏ mượn ngay tại quầy."}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs gap-1.5 font-bold shadow-xs cursor-pointer h-9 px-4 mx-auto"
-                      onClick={() => handleLoadDraftToBasket(currentReader.activeDraft)}
-                    >
-                      <Zap className="h-4 w-4" /> Nạp Phiếu Mượn Vào Giỏ
-                    </Button>
-                  </div>
-                ) : (
-                  <>
+                {basket.length === 0 ? (
+                  <div className="py-12 px-4 text-center text-muted-foreground flex flex-col items-center justify-center space-y-2.5 flex-1">
                     <div className="h-12 w-12 rounded-full bg-muted/50 flex items-center justify-center text-muted-foreground">
                       <Scan className="h-6 w-6" />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-foreground">Giỏ giao dịch đang trống</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Quét tem gáy sách vật lý hoặc chọn nút <strong>"Trả sách"</strong> từ hồ sơ bạn đọc để tự động xử lý.
+                      <p className="text-sm font-semibold text-foreground">Giỏ giao dịch đang trống</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 max-w-sm">
+                        Quét tem gáy sách vật lý để mượn/trả ngay, hoặc chuyển sang tab <strong>"Sách đang mượn"</strong> để bấm trả nhanh 1 chạm.
                       </p>
                     </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-border/80 divide-y divide-border overflow-hidden">
+                    {basket.map((item) => {
+                      const actualReturnDateStr = new Date().toLocaleDateString("vi-VN");
+                      const resolvedCondition = item.returnCondition || "normal";
+                      return (
+                        <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 hover:bg-muted/20 transition-colors">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            {item.actionType === "borrow" && (
+                              <div className="h-9 w-9 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Mượn mới">
+                                <ArrowRightLeft className="h-4 w-4" />
+                              </div>
+                            )}
+                            {item.actionType === "draft" && (
+                              <div className="h-9 w-9 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Mượn online">
+                                <Zap className="h-4 w-4" />
+                              </div>
+                            )}
+                            {item.actionType === "return" && (
+                              <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Trả sách tại quầy">
+                                <CheckCircle2 className="h-4 w-4" />
+                              </div>
+                            )}
+                            {item.actionType === "reservation" && (
+                              <div className="h-9 w-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Nhận đặt trước">
+                                <Sparkles className="h-4 w-4" />
+                              </div>
+                            )}
+
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-bold text-xs sm:text-sm text-foreground truncate">{item.bookTitle}</p>
+                                <Badge variant="outline" className={`text-[10px] py-0 px-2 shrink-0 font-bold uppercase tracking-wider ${
+                                  item.actionType === "borrow" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40" :
+                                  item.actionType === "draft" ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40" :
+                                  item.actionType === "return" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40" :
+                                  "bg-purple-500/15 text-purple-700 border-purple-500/40"
+                                }`}>
+                                  {item.actionType === "borrow" ? "📖 MƯỢN MỚI" :
+                                   item.actionType === "draft" ? "⚡ MƯỢN ONLINE" :
+                                   item.actionType === "return" ? "🔄 TRẢ SÁCH" : "✨ ĐẶT TRƯỚC"}
+                                </Badge>
+                                {item.actionType === "return" && (
+                                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800/50 font-semibold shrink-0">
+                                    Tại quầy
+                                  </Badge>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground font-mono">
+                                <span>Mã bản sao: <strong className="text-foreground">{item.copyQr}</strong></span>
+                                {(item.borrowerName || currentReader?.full_name) && (
+                                  <span className="text-foreground font-sans">
+                                    • {item.actionType === "return" ? "Bạn đọc trả:" : "Bạn đọc mượn:"} <strong className="text-primary">{item.borrowerName || currentReader?.full_name}</strong> {item.borrowerCardNumber || currentReader?.card_number ? `(${item.borrowerCardNumber || currentReader?.card_number})` : ""}
+                                  </span>
+                                )}
+                              </div>
+
+                              {item.actionType === "return" && (
+                                <>
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                    {item.borrowSlipCode && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleVerifyAndOpenBorrowSlip(item.borrowSlipCode!)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px] cursor-pointer transition-colors"
+                                        title="Bấm để xem chi tiết Phiếu mượn gốc"
+                                      >
+                                        <QrCode className="h-3 w-3" />
+                                        <span>Phiếu mượn: {item.borrowSlipCode}</span>
+                                      </button>
+                                    )}
+                                    {item.dueDate && (
+                                      <span className="text-muted-foreground font-mono">
+                                        Hạn: <strong className="text-foreground">{new Date(item.dueDate).toLocaleDateString("vi-VN")}</strong>
+                                      </span>
+                                    )}
+                                    <span className="text-muted-foreground font-mono">
+                                      • Ngày trả: <strong className="text-emerald-700 dark:text-emerald-400">{actualReturnDateStr}</strong>
+                                    </span>
+                                    {item.overdueDays && item.overdueDays > 0 ? (
+                                      <span className="text-destructive font-semibold font-sans">
+                                        • Quá hạn {item.overdueDays} ngày
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  <div className="pt-1 space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mr-0.5">
+                                        Tình trạng sách:
+                                      </span>
+                                      {[
+                                        { value: "normal" as const, label: "Bình thường", activeClass: "bg-emerald-600 text-white border-emerald-600", idleClass: "border-emerald-300 text-emerald-700 hover:bg-emerald-50" },
+                                        { value: "damaged" as const, label: "Hư hỏng", activeClass: "bg-amber-600 text-white border-amber-600", idleClass: "border-amber-300 text-amber-700 hover:bg-amber-50" },
+                                        { value: "lost" as const, label: "Mất sách", activeClass: "bg-red-600 text-white border-red-600", idleClass: "border-red-300 text-red-700 hover:bg-red-50" },
+                                      ].map(opt => (
+                                        <button
+                                          key={opt.value}
+                                          type="button"
+                                          onClick={() => handleUpdateReturnCondition(item.id, opt.value)}
+                                          className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer transition-colors ${
+                                            resolvedCondition === opt.value ? opt.activeClass : opt.idleClass
+                                          }`}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    {(resolvedCondition === "damaged" || resolvedCondition === "lost") && (
+                                      <Input
+                                        value={item.conditionNote || ""}
+                                        onChange={(e) => handleUpdateConditionNote(item.id, e.target.value)}
+                                        placeholder={
+                                          resolvedCondition === "lost"
+                                            ? "Ghi chú lý do mất sách / hướng khắc phục..."
+                                            : "Mô tả hiện trạng hư hỏng (rách bìa, ướt trang...)..."
+                                        }
+                                        className="h-7 text-[11px] bg-background border-amber-400/60"
+                                      />
+                                    )}
+                                  </div>
+                                </>
+                              )}
+
+                              {item.actionType !== "return" && item.dueDate && (
+                                <div className="text-[11px] text-muted-foreground font-mono">
+                                  Hạn trả: <strong className="text-foreground">{new Date(item.dueDate).toLocaleDateString("vi-VN")}</strong>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveItem(item.id)}
+                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive shrink-0 cursor-pointer"
+                            title="Bỏ ấn phẩm này ra khỏi giỏ"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* TAB 2: ACTIVE BORROWS, READY RESERVATIONS & DROP-BOX PENDING */}
+            {workspaceTab === "borrowing" && (
+              <div className="space-y-4">
+                {!currentReader ? (
+                  <div className="py-12 text-center text-xs text-muted-foreground">
+                    Vui lòng quét thẻ độc giả để xem danh sách sách đang mượn.
+                  </div>
+                ) : (
+                  <>
+                    {currentReader.activeBorrows && currentReader.activeBorrows.length > 0 ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        {currentReader.activeBorrows.map((loan) => {
+                          const inBasket = basket.some(b => b.copyQr === loan.qr_code);
+                          const isOverdue = (loan.overdue_days || 0) > 0;
+                          const loanSlipCode = resolveLoanSlipCode(loan.qr_code, loan.pass_code);
+                          return (
+                            <div
+                              key={loan.id}
+                              className={`p-3 rounded-xl border text-xs space-y-1.5 transition-colors ${
+                                inBasket
+                                  ? "bg-amber-500/10 border-amber-500/30"
+                                  : isOverdue
+                                  ? "bg-destructive/5 border-destructive/25"
+                                  : "bg-card border-border/70"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="font-bold text-foreground line-clamp-1 flex-1" title={loan.book_title}>
+                                  {loan.book_title}
+                                </span>
+                                {inBasket ? (
+                                  <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-amber-500/20 text-amber-700 font-semibold shrink-0">
+                                    Đã vào giỏ
+                                  </Badge>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      addLoanToReturnBasket({ ...loan, pass_code: loanSlipCode });
+                                      setWorkspaceTab("basket");
+                                    }}
+                                    className="h-6 text-[10px] px-2 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 font-bold shrink-0 cursor-pointer"
+                                  >
+                                    Trả sách
+                                  </Button>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono">
+                                <span>Mã: {loan.qr_code}</span>
+                                {isOverdue ? (
+                                  <span className="text-destructive font-semibold">Quá hạn {loan.overdue_days} ngày</span>
+                                ) : (
+                                  <span>Hạn: {new Date(loan.due_date).toLocaleDateString("vi-VN")}</span>
+                                )}
+                              </div>
+                              {loanSlipCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleVerifyAndOpenBorrowSlip(loanSlipCode)}
+                                  className="inline-flex items-center gap-1 font-mono font-semibold text-[10px] text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                >
+                                  <QrCode className="h-3 w-3" />
+                                  <span>Phiếu gốc: {loanSlipCode}</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-10 text-center text-xs text-muted-foreground border border-dashed rounded-xl">
+                        Độc giả hiện không giữ cuốn sách nào.
+                      </div>
+                    )}
+
+                    {/* Ready Reservations */}
+                    {currentReader.readyReservations && currentReader.readyReservations.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-border/60">
+                        <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Sách đặt trước sẵn sàng nhận ({currentReader.readyReservations.length})
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {currentReader.readyReservations.map(resv => (
+                            <div key={resv.reservation_id} className="p-2.5 rounded-lg bg-primary/5 border border-primary/20 text-xs flex items-center justify-between gap-2">
+                              <span className="truncate font-semibold">{resv.book_title}</span>
+                              <span className="text-[10px] text-muted-foreground font-mono shrink-0">Kệ: {resv.book_location || "A1"}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Drop Box Pending Loans */}
+                    {currentReader.dropBoxPendingLoans && currentReader.dropBoxPendingLoans.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-border/60">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                            <Inbox className="h-3.5 w-3.5" />
+                            Đã thả Hòm Trả 24/7 chờ kiểm kê ({currentReader.dropBoxPendingLoans.length})
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs px-2.5 border-amber-400 text-amber-700 hover:bg-amber-50 font-bold cursor-pointer"
+                            onClick={() => setBookDropModalOpen(true)}
+                          >
+                            Mở đối soát hòm
+                          </Button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {currentReader.dropBoxPendingLoans.map((item: any, idx: number) => (
+                            <div key={item.id || idx} className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-foreground">{item.book_title}</p>
+                                <p className="text-[10px] text-muted-foreground font-mono">{item.qr_code}</p>
+                              </div>
+                              <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-700 shrink-0">
+                                Chờ kiểm kê
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
-            ) : (
-              <div className="divide-y divide-border flex-1 max-h-[520px] overflow-y-auto">
-                {basket.map((item) => {
-                  const actualReturnDateStr = new Date().toLocaleDateString("vi-VN");
-                  const resolvedCondition = item.returnCondition || "normal";
-                  return (
-                  <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 hover:bg-muted/20 transition-colors">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      {item.actionType === "borrow" && (
-                        <div className="h-9 w-9 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Mượn mới">
-                          <ArrowRightLeft className="h-4 w-4" />
-                        </div>
-                      )}
-                      {item.actionType === "draft" && (
-                        <div className="h-9 w-9 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Mượn online">
-                          <Zap className="h-4 w-4" />
-                        </div>
-                      )}
-                      {item.actionType === "return" && (
-                        <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Trả sách tại quầy">
-                          <CheckCircle2 className="h-4 w-4" />
-                        </div>
-                      )}
-                      {item.actionType === "reservation" && (
-                        <div className="h-9 w-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center shrink-0 shadow-2xs mt-0.5" title="Nghiệp vụ Nhận đặt trước">
-                          <Sparkles className="h-4 w-4" />
-                        </div>
-                      )}
+            )}
 
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-bold text-xs sm:text-sm text-foreground truncate">{item.bookTitle}</p>
-                          <Badge variant="outline" className={`text-[10px] py-0 px-2 shrink-0 font-bold uppercase tracking-wider ${
-                            item.actionType === "borrow" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40" :
-                            item.actionType === "draft" ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40" :
-                            item.actionType === "return" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40" :
-                            "bg-purple-500/15 text-purple-700 border-purple-500/40"
-                          }`}>
-                            {item.actionType === "borrow" ? "📖 MƯỢN MỚI" :
-                             item.actionType === "draft" ? "⚡ MƯỢN ONLINE" :
-                             item.actionType === "return" ? "🔄 TRẢ SÁCH" : "✨ ĐẶT TRƯỚC"}
-                          </Badge>
-                          {item.actionType === "return" && (
-                            <Badge variant="outline" className="text-[10px] py-0 px-1.5 bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800/50 font-semibold shrink-0">
-                              Tại quầy
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground font-mono">
-                          <span>Mã bản sao: <strong className="text-foreground">{item.copyQr}</strong></span>
-
-                          {/* Thông tin độc giả liên quan đến ấn phẩm */}
-                          {(item.borrowerName || currentReader?.full_name) && (
-                            <span className="text-foreground font-sans">
-                              • {item.actionType === "return" ? "Bạn đọc trả:" : "Bạn đọc mượn:"} <strong className="text-primary">{item.borrowerName || currentReader?.full_name}</strong> {item.borrowerCardNumber || currentReader?.card_number ? `(${item.borrowerCardNumber || currentReader?.card_number})` : ""}
-                            </span>
-                          )}
-                        </div>
-
-                        {item.actionType === "return" && (
-                          <>
-                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                              {item.borrowSlipCode && (
-                                <button
+            {/* TAB 3: EXIT PASSES, RETURN SLIPS & TRANSACTION HISTORY */}
+            {workspaceTab === "documents" && (
+              <div className="space-y-4">
+                {!currentReader ? (
+                  <div className="py-12 text-center text-xs text-muted-foreground">
+                    Vui lòng quét thẻ độc giả để tra cứu Phiếu mượn, Phiếu trả và lịch sử giao dịch.
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Phiếu mượn đối soát */}
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
+                          <QrCode className="h-3.5 w-3.5" />
+                          Phiếu mượn đối soát ({currentReader.exitPasses?.length || 0})
+                        </p>
+                        {currentReader.exitPasses && currentReader.exitPasses.length > 0 ? (
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                            {currentReader.exitPasses.slice(0, 10).map((ep: any) => (
+                              <div
+                                key={ep.id || ep.pass_code}
+                                className="p-2.5 rounded-lg bg-emerald-500/5 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-mono font-bold text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
+                                    {ep.pass_code}
+                                  </p>
+                                  <p className="text-[10px] text-muted-foreground truncate">
+                                    {ep.book_count || ep.items?.length || 1} cuốn • Mượn: {formatViDate(ep.borrowDate || ep.created_at)}
+                                  </p>
+                                </div>
+                                <Button
                                   type="button"
-                                  onClick={() => handleVerifyAndOpenBorrowSlip(item.borrowSlipCode!)}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px] cursor-pointer transition-colors"
-                                  title="Bấm để xem chi tiết Phiếu mượn gốc"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[10px] font-bold border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 shrink-0 cursor-pointer"
+                                  onClick={() => {
+                                    setExitPassData({
+                                      ...ep,
+                                      reader_name: ep.reader_name || currentReader.full_name,
+                                      card_number: ep.card_number || currentReader.card_number,
+                                      reader_phone: ep.reader_phone || currentReader.phone,
+                                      reader_status: ep.reader_status || currentReader.status,
+                                    });
+                                    setExitPassModalOpen(true);
+                                  }}
                                 >
-                                  <QrCode className="h-3 w-3" />
-                                  <span>Phiếu mượn: {item.borrowSlipCode}</span>
-                                </button>
-                              )}
-                              {item.dueDate && (
-                                <span className="text-muted-foreground font-mono">
-                                  Hạn: <strong className="text-foreground">{new Date(item.dueDate).toLocaleDateString("vi-VN")}</strong>
-                                </span>
-                              )}
-                              <span className="text-muted-foreground font-mono">
-                                • Ngày trả thực tế: <strong className="text-emerald-700 dark:text-emerald-400">{actualReturnDateStr}</strong>
-                              </span>
-                              {item.overdueDays && item.overdueDays > 0 ? (
-                                <span className="text-destructive font-semibold font-sans">
-                                  • Quá hạn {item.overdueDays} ngày
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {/* Book condition selector required before confirming counter return */}
-                            <div className="pt-1 space-y-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mr-0.5">
-                                  Tình trạng sách:
-                                </span>
-                                {[
-                                  { value: "normal" as const, label: "Bình thường", activeClass: "bg-emerald-600 text-white border-emerald-600", idleClass: "border-emerald-300 text-emerald-700 hover:bg-emerald-50" },
-                                  { value: "damaged" as const, label: "Hư hỏng", activeClass: "bg-amber-600 text-white border-amber-600", idleClass: "border-amber-300 text-amber-700 hover:bg-amber-50" },
-                                  { value: "lost" as const, label: "Mất sách", activeClass: "bg-red-600 text-white border-red-600", idleClass: "border-red-300 text-red-700 hover:bg-red-50" },
-                                ].map(opt => (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    onClick={() => handleUpdateReturnCondition(item.id, opt.value)}
-                                    className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer transition-colors ${
-                                      resolvedCondition === opt.value ? opt.activeClass : opt.idleClass
-                                    }`}
-                                  >
-                                    {opt.label}
-                                  </button>
-                                ))}
+                                  Xem Phiếu
+                                </Button>
                               </div>
-
-                              {(resolvedCondition === "damaged" || resolvedCondition === "lost") && (
-                                <Input
-                                  value={item.conditionNote || ""}
-                                  onChange={(e) => handleUpdateConditionNote(item.id, e.target.value)}
-                                  placeholder={
-                                    resolvedCondition === "lost"
-                                      ? "Ghi chú lý do mất sách / hướng khắc phục..."
-                                      : "Mô tả hiện trạng hư hỏng (rách bìa, ướt trang...)..."
-                                  }
-                                  className="h-7 text-[11px] bg-background border-amber-400/60"
-                                />
-                              )}
-                            </div>
-                          </>
-                        )}
-
-                        {item.actionType !== "return" && item.dueDate && (
-                          <div className="text-[11px] text-muted-foreground font-mono">
-                            Hạn trả: <strong className="text-foreground">{new Date(item.dueDate).toLocaleDateString("vi-VN")}</strong>
+                            ))}
                           </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-lg">Chưa có phiếu mượn nào</p>
+                        )}
+                      </div>
+
+                      {/* Phiếu trả đối soát */}
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-sky-700 dark:text-sky-400 flex items-center gap-1.5 uppercase tracking-wider">
+                          <FileSpreadsheet className="h-3.5 w-3.5" />
+                          Phiếu trả đối soát ({currentReader.returnSlips?.length || 0})
+                        </p>
+                        {currentReader.returnSlips && currentReader.returnSlips.length > 0 ? (
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                            {currentReader.returnSlips.slice(0, 10).map((rs) => (
+                              <div
+                                key={rs.id || rs.return_code}
+                                className="p-2.5 rounded-lg bg-sky-500/5 border border-sky-500/25 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-mono font-bold text-[11px] text-sky-700 dark:text-sky-400 truncate">
+                                    {rs.return_code}
+                                  </p>
+                                  <p className="text-[10px] text-muted-foreground truncate">
+                                    {rs.book_count || rs.items?.length || 1} cuốn • {rs.return_method === "drop_box" ? "Hòm 24/7" : "Tại quầy"} • {formatViDate(rs.returned_at || rs.created_at)}
+                                  </p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[10px] font-bold border-sky-500/40 text-sky-700 hover:bg-sky-500/10 shrink-0 cursor-pointer"
+                                  onClick={() => {
+                                    setReturnSlipData({
+                                      ...rs,
+                                      reader_name: rs.reader_name || currentReader.full_name,
+                                      card_number: rs.card_number || currentReader.card_number,
+                                      reader_phone: rs.reader_phone || currentReader.phone,
+                                      reader_status: rs.reader_status || currentReader.status,
+                                    });
+                                    setReturnSlipModalOpen(true);
+                                  }}
+                                >
+                                  Xem Phiếu
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-lg">Chưa có phiếu trả nào</p>
                         )}
                       </div>
                     </div>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveItem(item.id)}
-                      className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                      title="Bỏ ấn phẩm này ra khỏi giỏ"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  );
-                })}
+                    {/* Recent History of Reader */}
+                    {currentReader.recentHistory && currentReader.recentHistory.length > 0 && (
+                      <div className="space-y-2 pt-3 border-t border-border/60">
+                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                          <Clock className="h-3.5 w-3.5 text-primary" />
+                          Lịch sử giao dịch gần đây ({currentReader.recentHistory.length})
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                          {currentReader.recentHistory.slice(0, 8).map((tx: any) => {
+                            const isReturned = tx.status === "returned";
+                            const isDropPending = tx.status === "returned_drop_box";
+                            return (
+                              <div
+                                key={`hist-${tx.id}`}
+                                className="p-2.5 rounded-lg bg-muted/30 border border-border/70 text-[11px] space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="font-semibold text-foreground truncate">{tx.book_title}</span>
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[9px] px-1.5 py-0 shrink-0 ${
+                                      isReturned
+                                        ? "bg-sky-50 text-sky-700 border-sky-200"
+                                        : isDropPending
+                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    }`}
+                                  >
+                                    {isReturned ? "Đã trả" : isDropPending ? "Chờ kiểm hòm" : "Đang mượn"}
+                                  </Badge>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                                  <span>Mượn: {formatViDate(tx.borrow_date)}</span>
+                                  {isReturned ? (
+                                    <span>• Trả: {formatViDate(tx.return_date)}</span>
+                                  ) : (
+                                    <span>• Hạn: {formatViDate(tx.due_date)}</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  {tx.pass_code && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleVerifyAndOpenBorrowSlip(tx.pass_code)}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 border border-emerald-500/30 font-mono font-bold text-[9px] cursor-pointer"
+                                    >
+                                      PM: {tx.pass_code}
+                                    </button>
+                                  )}
+                                  {tx.return_slip_code && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenReturnSlipByCode(tx.return_slip_code)}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 border border-sky-500/30 font-mono font-bold text-[9px] cursor-pointer"
+                                    >
+                                      PT: {tx.return_slip_code}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </CardContent>
-        </Card>
-
-        {/* COLUMN 3: SETTLEMENT & COMPLETE (3 cols) */}
-        <Card className="lg:col-span-3 border-border shadow-xs flex flex-col justify-between">
-          <div>
-            <CardHeader className="py-3 px-4 border-b border-border/60 bg-muted/20">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-primary" />
-                <span>Đối Soát & Xác Nhận</span>
-              </CardTitle>
-            </CardHeader>
-
-            <CardContent className="p-4 space-y-4">
-              {/* Summary Counts */}
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between items-center py-1 border-b border-border/40">
-                  <span className="text-muted-foreground">Sách mượn mới:</span>
-                  <span className="font-bold text-foreground text-sm">{borrowCount} cuốn</span>
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-border/40">
-                  <span className="text-muted-foreground">Sách nhận trả lại:</span>
-                  <span className="font-bold text-foreground text-sm">{returnCount} cuốn</span>
-                </div>
-                {returnCount > 0 && (() => {
-                  const returnItems = basket.filter(i => i.actionType === "return");
-                  const uniqueSlips = Array.from(new Set(returnItems.map(i => i.borrowSlipCode).filter(Boolean))) as string[];
-                  const normalCount = returnItems.filter(i => !i.returnCondition || i.returnCondition === "normal").length;
-                  const damagedCount = returnItems.filter(i => i.returnCondition === "damaged").length;
-                  const lostCount = returnItems.filter(i => i.returnCondition === "lost").length;
-
-                  return (
-                    <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 text-[11px]">
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-foreground">Phương thức trả:</span>
-                        <span className="font-semibold text-sky-700 dark:text-sky-400">Tại quầy</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-foreground">Ngày trả thực tế:</span>
-                        <span className="font-mono font-semibold text-foreground">{new Date().toLocaleDateString("vi-VN")}</span>
-                      </div>
-                      {uniqueSlips.length > 0 && (
-                        <div className="space-y-1 pt-0.5">
-                          <span className="text-muted-foreground block">
-                            Phiếu mượn liên quan ({uniqueSlips.length} phiếu):
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {uniqueSlips.map(code => (
-                              <code key={code} className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-mono text-[10px] font-bold">
-                                {code}
-                              </code>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      <div className="flex justify-between items-center pt-0.5">
-                        <span className="text-muted-foreground">Tình trạng kiểm tra:</span>
-                        <span className="font-semibold text-right">
-                          {normalCount > 0 ? `${normalCount} bình thường` : ""}
-                          {damagedCount > 0 ? `${normalCount > 0 ? ", " : ""}${damagedCount} hư hỏng` : ""}
-                          {lostCount > 0 ? `${normalCount + damagedCount > 0 ? ", " : ""}${lostCount} mất` : ""}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                <div className="flex justify-between items-center py-1 text-xs font-semibold gap-2">
-                  <span className="text-muted-foreground">Kỷ luật thẻ:</span>
-                  {currentReader ? (
-                    currentReader.canBorrow ? (
-                      <span className="text-emerald-600 font-bold">Đủ điều kiện mượn</span>
-                    ) : (
-                      <span className="text-destructive font-bold text-right">
-                        {currentReader.circulationStatus?.restrictions?.join(" + ") || currentReader.circulationStatus?.primaryStatus || "Tạm khóa quyền mượn"}
-                      </span>
-                    )
-                  ) : (
-                    <span className="text-muted-foreground font-medium">Chưa quét thẻ</span>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </div>
-
-          <div className="p-4 border-t border-border/60 space-y-2 bg-muted/10">
-            <Button
-              onClick={handleCompleteSession}
-              disabled={basket.length === 0 || isSubmitting}
-              className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm gap-2 shadow-sm cursor-pointer"
-            >
-              {isSubmitting ? (
-                <RefreshCw className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )}
-              <span>HOÀN TẤT PHIÊN [F9]</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleResetDesk}
-              disabled={isSubmitting || (basket.length === 0 && !currentReader)}
-              className="w-full h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Làm mới quầy [Esc]
-            </Button>
-          </div>
         </Card>
       </div>
 

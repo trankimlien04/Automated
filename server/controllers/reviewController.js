@@ -1,5 +1,8 @@
+const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { checkProfanity } = require('../utils/contentFilter');
+const { getJwtSecret } = require('../middlewares/authMiddleware');
+const collaborativeEngine = require('../services/collaborativeEngine');
 
 exports.getReviewsByBook = async (req, res) => {
     try {
@@ -18,10 +21,35 @@ exports.getReviewsByBook = async (req, res) => {
         const avg = avgResult[0]?.avg ? parseFloat(avgResult[0].avg).toFixed(1) : 0;
         const total = avgResult[0]?.count || 0;
 
+        // Xác định quyền đánh giá của người dùng hiện tại (bắt buộc là reader đã từng mượn sách)
+        let hasBorrowed = false;
+        let canReview = false;
+        try {
+            const authHeader = req.headers['authorization'];
+            const token = authHeader && authHeader.split(' ')[1];
+            if (token) {
+                const decoded = jwt.verify(token, getJwtSecret());
+                if (decoded?.id && decoded?.role === 'reader') {
+                    const [borrowHistory] = await db.execute(`
+                        SELECT br.id FROM borrow_records br
+                        JOIN book_copies bc ON br.book_copy_id = bc.id
+                        WHERE br.user_id = ? AND bc.book_id = ?
+                        LIMIT 1
+                    `, [decoded.id, req.params.bookId]);
+                    hasBorrowed = borrowHistory.length > 0;
+                    canReview = hasBorrowed;
+                }
+            }
+        } catch {
+            // Bỏ qua nếu không có hoặc token không hợp lệ trên route public
+        }
+
         res.status(200).json({
             reviews,
             avg_rating: avg,
-            total_reviews: total
+            total_reviews: total,
+            has_borrowed: hasBorrowed,
+            can_review: canReview
         });
     } catch (error) {
         console.error('Lỗi khi lấy đánh giá:', error);
@@ -31,11 +59,18 @@ exports.getReviewsByBook = async (req, res) => {
 
 exports.addReview = async (req, res) => {
     const userId = req.user?.id || req.body.user_id;
+    const userRole = req.user?.role;
     const { book_id, rating, comment } = req.body;
 
     try {
         if (!userId || !book_id || !rating) {
             return res.status(400).json({ message: 'Vui lòng cung cấp số sao đánh giá hợp lệ' });
+        }
+
+        if (userRole && userRole !== 'reader') {
+            return res.status(403).json({
+                message: 'Chỉ tài khoản Độc giả đã từng mượn cuốn sách này mới có thể gửi đánh giá.'
+            });
         }
 
         // Kiểm duyệt ngôn từ bình luận (Content Moderation)
@@ -48,14 +83,19 @@ exports.addReview = async (req, res) => {
 
         const ratingNum = Math.min(5, Math.max(1, parseInt(rating)));
 
-        // Kiểm tra độc giả đã từng mượn cuốn sách này hay chưa để gắn huy hiệu Độc giả đã mượn
+        // Bắt buộc độc giả phải có lịch sử mượn cuốn sách này (đang mượn hoặc đã trả) mới được đánh giá
         const [borrowHistory] = await db.execute(`
             SELECT br.id FROM borrow_records br
             JOIN book_copies bc ON br.book_copy_id = bc.id
             WHERE br.user_id = ? AND bc.book_id = ?
             LIMIT 1
         `, [userId, book_id]);
-        const isVerifiedReader = borrowHistory.length > 0 ? 1 : 0;
+        if (borrowHistory.length === 0) {
+            return res.status(403).json({
+                message: 'Bạn cần mượn cuốn sách này tại thư viện trước khi gửi đánh giá để đảm bảo tính khách quan.'
+            });
+        }
+        const isVerifiedReader = 1;
 
         // Kiểm tra xem độc giả đã từng đánh giá sách này chưa -> nếu có thì cập nhật, nếu chưa thì thêm mới
         const [existing] = await db.execute(
@@ -84,6 +124,7 @@ exports.addReview = async (req, res) => {
         );
         const newAvg = avgResult[0]?.avg ? parseFloat(avgResult[0].avg).toFixed(2) : 0;
         await db.execute('UPDATE books SET avg_rating = ? WHERE id = ?', [newAvg, book_id]);
+        collaborativeEngine.invalidateCache();
 
         res.status(200).json({ 
             message: isUpdate ? 'Cập nhật đánh giá sách thành công!' : 'Đã gửi đánh giá sách thành công!',
@@ -106,8 +147,8 @@ exports.deleteReview = async (req, res) => {
             return res.status(404).json({ message: 'Không tìm thấy đánh giá' });
         }
 
-        // Chỉ tác giả bài đánh giá hoặc thủ thư/admin mới có quyền xóa
-        if (userId && review[0].user_id !== userId && !['admin', 'librarian'].includes(userRole)) {
+        // Chỉ tác giả bài đánh giá hoặc Thủ thư / Quản trị viên / Chủ thư viện mới có quyền xóa
+        if (userId && review[0].user_id !== userId && !['admin', 'librarian', 'owner'].includes(userRole)) {
             return res.status(403).json({ message: 'Bạn không có quyền xóa đánh giá này' });
         }
 
@@ -118,6 +159,7 @@ exports.deleteReview = async (req, res) => {
         const [avgResult] = await db.execute('SELECT AVG(rating) as avg, COUNT(*) as count FROM reviews WHERE book_id = ?', [book_id]);
         const newAvg = avgResult[0]?.avg ? parseFloat(avgResult[0].avg).toFixed(2) : 0;
         await db.execute('UPDATE books SET avg_rating = ? WHERE id = ?', [newAvg, book_id]);
+        collaborativeEngine.invalidateCache();
 
         res.status(200).json({ 
             message: 'Đã xóa đánh giá thành công',

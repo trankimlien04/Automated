@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const { saveBase64ToDisk } = require('../utils/fileStorage');
+const hybridEngine = require('../services/hybridEngine');
 const {
     normalizeLocationString,
     safeJsonParse,
@@ -162,6 +164,10 @@ exports.createBookRequest = async (req, res) => {
             }
 
             const targetLoc = normalizeLocationString(rawLocation || payload.location);
+            let storedCover = payload.cover_image || null;
+            if (storedCover && typeof storedCover === 'string' && storedCover.trim().toLowerCase().startsWith('data:image/')) {
+                storedCover = await saveBase64ToDisk(storedCover, 'covers', 'book_cover');
+            }
             const normalizedPayload = {
                 title: bookTitle,
                 author_id: payload.author_id || null,
@@ -170,7 +176,7 @@ exports.createBookRequest = async (req, res) => {
                 isbn: cleanIsbn,
                 published_year: payload.published_year || new Date().getFullYear(),
                 description: payload.description || 'Mô tả sách thư viện',
-                cover_image: payload.cover_image || null,
+                cover_image: storedCover,
                 location: targetLoc,
                 total_copies: qty,
             };
@@ -500,6 +506,7 @@ exports.reviewBookRequest = async (req, res) => {
         });
 
         await connection.commit();
+        hybridEngine.invalidateAllCaches();
 
         // Sync reservation queue non-blocking if physical stock increased
         if (touchedBookIds.length > 0) {

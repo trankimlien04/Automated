@@ -21,4 +21,7 @@ router.get('/:id', authenticateToken, userController.getUserProfile);
 // Update status - Admin, Librarian and Owner can lock/unlock/approve accounts
 router.put('/:id/status', authenticateToken, requireRole(['admin', 'librarian', 'owner']), userController.updateUserStatus);
 
+// Renew reader library card expiry (+4 years by default)
+router.put('/:id/renew-card', authenticateToken, requireRole(['admin', 'librarian', 'owner']), userController.renewReaderCard);
+
 module.exports = router;

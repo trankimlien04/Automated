@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -6,9 +7,13 @@ import { TopBar } from "@/components/top-bar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Unlock, X } from "lucide-react";
+import { installGlobalCameraGuard, forceStopAllCameraStreams } from "@/utils/cameraManager";
+
+installGlobalCameraGuard();
 
 // Import pages
 import LoginPage from "./pages/login";
@@ -55,19 +60,63 @@ const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
 function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const meta = ROUTE_META[location.pathname] ?? { title: "Athenaeum", subtitle: "" };
-  const { accountNotice, dismissAccountNotice } = useAuth();
+  const { user, accountNotice, dismissAccountNotice } = useAuth();
+  const role = user?.role || "reader";
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-actor", role);
+    document.body.setAttribute("data-actor", role);
+    return () => {
+      document.documentElement.removeAttribute("data-actor");
+      document.body.removeAttribute("data-actor");
+    };
+  }, [role]);
+
+  // Tự động tắt triệt để mọi camera phần cứng khi chuyển trang
+  useEffect(() => {
+    forceStopAllCameraStreams();
+  }, [location.pathname]);
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen w-full">
-        <AppSidebar />
+      <div className="flex min-h-screen w-full relative overflow-x-hidden">
+        {/* Ambient 2D Animated Aurora Mesh (Dynamic per Actor) */}
+        <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
+          <div
+            className="absolute -top-32 -left-32 w-[34rem] h-[34rem] rounded-full blur-3xl animate-aurora opacity-45 dark:opacity-20 transition-colors duration-700"
+            style={{ backgroundColor: "var(--aurora-1)" }}
+          />
+          <div
+            className="absolute top-1/3 -right-32 w-[30rem] h-[30rem] rounded-full blur-3xl animate-aurora opacity-35 dark:opacity-15 transition-colors duration-700"
+            style={{ backgroundColor: "var(--aurora-2)", animationDelay: "-6s" }}
+          />
+          <div
+            className="absolute -bottom-32 left-1/4 w-[36rem] h-[36rem] rounded-full blur-3xl animate-aurora opacity-35 dark:opacity-15 transition-colors duration-700"
+            style={{ backgroundColor: "var(--aurora-3)", animationDelay: "-12s" }}
+          />
+          <div
+            className="absolute inset-0 opacity-[0.025] dark:opacity-[0.04]"
+            style={{
+              backgroundImage: "radial-gradient(circle, currentColor 1px, transparent 1px)",
+              backgroundSize: "24px 24px",
+            }}
+          />
+        </div>
+
+        <div className="print:hidden">
+          <AppSidebar />
+        </div>
         <div className="flex flex-1 flex-col min-w-0">
-          <TopBar title={meta.title} subtitle={meta.subtitle} />
-          <main className="flex-1 p-4 md:p-6 lg:p-8 space-y-5">
+          <div className="print:hidden">
+            <TopBar title={meta.title} subtitle={meta.subtitle} />
+          </div>
+          <main className="flex-1 p-4 md:p-6 lg:p-8 space-y-5 print:p-0">
             {accountNotice && (
               <div
-                className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm ${
-                  accountNotice.kind === "unlocked"
+                className={`print:hidden rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm ${
+                  accountNotice.kind === "change_password"
+                    ? "border-amber-300 bg-amber-50/90 text-amber-950 dark:bg-amber-950/35 dark:border-amber-700 dark:text-amber-100"
+                    : accountNotice.kind === "unlocked"
                     ? "border-sky-300 bg-sky-50/90 text-sky-950 dark:bg-sky-950/35 dark:border-sky-700 dark:text-sky-100"
                     : "border-emerald-300 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/35 dark:border-emerald-700 dark:text-emerald-100"
                 }`}
@@ -75,7 +124,9 @@ function Layout({ children }: { children: React.ReactNode }) {
                 <div className="flex items-start gap-3 min-w-0">
                   <div
                     className={`p-2 rounded-lg shrink-0 ${
-                      accountNotice.kind === "unlocked"
+                      accountNotice.kind === "change_password"
+                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        : accountNotice.kind === "unlocked"
                         ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
                         : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                     }`}
@@ -98,16 +149,30 @@ function Layout({ children }: { children: React.ReactNode }) {
                     <p className="text-xs leading-relaxed opacity-90">{accountNotice.message}</p>
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={dismissAccountNotice}
-                  className="shrink-0 h-8 text-xs gap-1.5 bg-white/80 dark:bg-slate-900/70"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Đã hiểu
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {accountNotice.kind === "change_password" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        window.location.href = "/profile";
+                      }}
+                      className="h-8 text-xs gap-1.5 bg-amber-600 hover:bg-amber-700 text-white"
+                    >
+                      Đổi mật khẩu ngay
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={dismissAccountNotice}
+                    className="h-8 text-xs gap-1.5 bg-white/80 dark:bg-slate-900/70"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Đã hiểu
+                  </Button>
+                </div>
               </div>
             )}
             {children}
@@ -153,8 +218,9 @@ function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider delayDuration={150}>
-          <AuthProvider>
-            <BrowserRouter>
+          <ThemeProvider>
+            <AuthProvider>
+              <BrowserRouter>
               <Routes>
                 {/* Public route */}
                 <Route path="/login" element={<LoginPage />} />
@@ -165,7 +231,7 @@ function App() {
                 <Route path="/books" element={<ProtectedRoute><BooksPage /></ProtectedRoute>} />
                 <Route path="/borrow" element={<ProtectedRoute><BorrowPage /></ProtectedRoute>} />
                 <Route path="/reservations" element={
-                  <ProtectedRoute allowedRoles={["reader", "admin", "librarian"]}>
+                  <ProtectedRoute allowedRoles={["reader", "librarian"]}>
                     <ReservationsPage />
                   </ProtectedRoute>
                 } />
@@ -173,27 +239,27 @@ function App() {
                 <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
                 <Route path="/recommendations" element={<ProtectedRoute><RecommendationsPage /></ProtectedRoute>} />
                 
-                {/* Readers Page - Librarians and Admins */}
+                {/* Readers Page - Only Librarians (Admin/Owner manage accounts via /accounts) */}
                 <Route path="/readers" element={
-                  <ProtectedRoute allowedRoles={["admin", "librarian"]}>
+                  <ProtectedRoute allowedRoles={["librarian"]}>
                     <ReadersPage />
                   </ProtectedRoute>
                 } />
 
                 <Route path="/categories" element={
-                  <ProtectedRoute allowedRoles={["admin", "librarian"]}>
+                  <ProtectedRoute allowedRoles={["librarian"]}>
                     <CategoriesPage />
                   </ProtectedRoute>
                 } />
 
                 <Route path="/authors" element={
-                  <ProtectedRoute allowedRoles={["admin", "librarian"]}>
+                  <ProtectedRoute allowedRoles={["librarian"]}>
                     <AuthorsPage />
                   </ProtectedRoute>
                 } />
 
                 <Route path="/publishers" element={
-                  <ProtectedRoute allowedRoles={["admin", "librarian"]}>
+                  <ProtectedRoute allowedRoles={["librarian"]}>
                     <PublishersPage />
                   </ProtectedRoute>
                 } />
@@ -243,8 +309,9 @@ function App() {
             </BrowserRouter>
             <Toaster richColors position="top-right" closeButton />
           </AuthProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
+        </ThemeProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
     </ErrorBoundary>
   );
 }

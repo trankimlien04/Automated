@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Search, Mail, Phone, Lock, Unlock, CheckCircle, XCircle } from "lucide-react";
+import { Search, Mail, Phone, Lock, Unlock, CheckCircle, XCircle, CalendarPlus } from "lucide-react";
 import api from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -91,6 +91,25 @@ export default function ReadersPage() {
         } catch (error) {
           console.error("Lỗi khi cập nhật trạng thái:", error);
           toast.error("Lỗi khi cập nhật trạng thái");
+        }
+      }
+    });
+  };
+
+  const handleRenewCard = (id: number, fullName: string) => {
+    confirm({
+      title: "Gia hạn thẻ thư viện (+4 năm)",
+      description: `Xác nhận gia hạn thêm 4 năm sử dụng thẻ thư viện cho độc giả "${fullName}"?`,
+      confirmText: "Gia hạn thẻ",
+      cancelText: "Hủy",
+      variant: "default",
+      onConfirm: async () => {
+        try {
+          const res = await api.put(`/users/${id}/renew-card`, { years: 4 });
+          toast.success(res.data?.message || "Gia hạn thẻ thư viện thành công!");
+          fetchReaders();
+        } catch (error: any) {
+          toast.error(error?.response?.data?.message || "Không thể gia hạn thẻ thư viện lúc này");
         }
       }
     });
@@ -217,14 +236,24 @@ export default function ReadersPage() {
                             </>
                           )}
                           {r.status === "active" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="border-destructive hover:bg-destructive/10 text-destructive h-8 gap-1"
-                              onClick={() => handleUpdateStatus(r.id, r.full_name, "locked")}
-                            >
-                              <Lock className="h-3.5 w-3.5" /> Khóa thẻ
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-primary/40 hover:bg-primary/10 text-primary h-8 gap-1"
+                                onClick={() => handleRenewCard(r.id, r.full_name)}
+                              >
+                                <CalendarPlus className="h-3.5 w-3.5" /> Gia hạn thẻ
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-destructive hover:bg-destructive/10 text-destructive h-8 gap-1"
+                                onClick={() => handleUpdateStatus(r.id, r.full_name, "locked")}
+                              >
+                                <Lock className="h-3.5 w-3.5" /> Khóa thẻ
+                              </Button>
+                            </>
                           )}
                           {r.status === "locked" && (
                             <Button

@@ -46,6 +46,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/hooks/use-confirm";
 import { QRCodeCanvas } from "qrcode.react";
 import { Html5Qrcode } from "html5-qrcode";
+import { stopHtml5QrcodeSafely } from "@/utils/cameraManager";
 import { LibraryMiniMapModal } from "@/components/library-mini-map-modal";
 
 interface Reservation {
@@ -158,30 +159,13 @@ export default function ReservationsPage() {
   // Cleanup camera scanner on unmount
   useEffect(() => {
     return () => {
-      if (html5QrCodeRef.current) {
-        try {
-          if (html5QrCodeRef.current.isScanning) {
-            html5QrCodeRef.current.stop().catch(console.error);
-          }
-          html5QrCodeRef.current.clear();
-        } catch (e) { }
-      }
+      stopHtml5QrcodeSafely(html5QrCodeRef);
     };
   }, []);
 
   // Stop camera helper
   const stopCamera = async () => {
-    if (html5QrCodeRef.current) {
-      try {
-        if (html5QrCodeRef.current.isScanning) {
-          await html5QrCodeRef.current.stop();
-        }
-        html5QrCodeRef.current.clear();
-      } catch (e) {
-        console.error("Error stopping camera:", e);
-      }
-      html5QrCodeRef.current = null;
-    }
+    await stopHtml5QrcodeSafely(html5QrCodeRef);
     setIsCameraActive(false);
     setIsCameraStarting(false);
   };
