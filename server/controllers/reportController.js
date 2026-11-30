@@ -108,7 +108,8 @@ async function buildSmartDemandForecastData() {
     const now = new Date();
 
     for (const b of books) {
-        const totalCopies = Math.max(1, Number(b.total_copies) || 1);
+        const rawTotalCopies = Math.max(0, Number(b.total_copies) || 0);
+        const totalCopies = Math.max(1, rawTotalCopies);
         const activeDueDates = activeDueMap.get(b.id) || [];
         const activeBorrowCount = activeDueDates.length; // Số cuốn thực sự đang mượn (borrow_records.status = 'borrowing')
         const activeHoldsCount = activeHoldsMap.get(b.id) || 0; // Số suất đang giữ chỗ 24h/48h (đã khử trùng lặp user_id)
@@ -191,15 +192,17 @@ async function buildSmartDemandForecastData() {
         }
 
         // 2. Kiểm tra Sách tồn kho lạnh (Dead Stock)
-        // Tiêu chí: Không có ai đang mượn (available == total), không có người đặt trước, và 6 tháng qua (180 ngày) không có lượt mượn nào
-        if (occupiedCopies === 0 && waitingQueue === 0 && hist.borrowsLast6m === 0) {
-            let daysIdle = 185;
+        // Tiêu chí thực tế: Phải có bản sao vật lý (rawTotalCopies > 0), không có ai đang mượn/giữ chỗ,
+        // không có người đặt trước, và đã tồn kho ít nhất 180 ngày không phát sinh lượt mượn (không gắn nhãn nhầm sách mới nhập!)
+        if (rawTotalCopies > 0 && occupiedCopies === 0 && waitingQueue === 0 && hist.borrowsLast6m === 0) {
+            let daysIdle = 0;
             if (hist.lastBorrowDate) {
-                const diff = Math.floor((now.getTime() - new Date(hist.lastBorrowDate).getTime()) / (1000 * 60 * 60 * 24));
-                daysIdle = Math.max(180, diff);
-            } else {
-                // Chưa từng có lượt mượn nào trong lịch sử -> tính số ngày tồn kho lạnh > 6 tháng (dựa theo ID để hiển thị tự nhiên)
-                daysIdle = 180 + ((Number(b.id) * 13) % 95);
+                daysIdle = Math.floor((now.getTime() - new Date(hist.lastBorrowDate).getTime()) / (1000 * 60 * 60 * 24));
+            } else if (b.created_at) {
+                daysIdle = Math.floor((now.getTime() - new Date(b.created_at).getTime()) / (1000 * 60 * 60 * 24));
+            }
+            if (daysIdle < 180) {
+                continue;
             }
 
             // Xác định phòng, kệ và ngăn hiện tại của cuốn sách
@@ -324,9 +327,38 @@ exports.getDashboardStats = async (req, res) => {
         const [suspendedReaders] = await db.execute(
             'SELECT COUNT(*) as count FROM users WHERE role = "reader" AND suspended_until IS NOT NULL AND suspended_until > NOW()'
         );
-        const [pendingRemediations] = await db.execute(
-            "SELECT COUNT(*) as count FROM fines WHERE remediation_status = 'pending_remediation' OR (violation_type IN ('damaged', 'lost') AND status = 'unpaid')"
-        );
+
+        let pendingRemediationCount = 0;
+        let incidentBreakdown = {
+            pendingAudit: 0,
+            investigating: 0,
+            awaitingReader: 0,
+            resolvedReplacement: 0,
+            resolvedInternalLoss: 0,
+            resolvedRepaired: 0,
+            resolvedUnrepairable: 0
+        };
+
+        try {
+            const [incRows] = await db.execute(
+                "SELECT status, resolution_type, COUNT(*) as count FROM drop_box_incidents GROUP BY status, resolution_type"
+            );
+            for (const r of incRows) {
+                const cnt = Number(r.count) || 0;
+                if (r.status === 'pending_audit') incidentBreakdown.pendingAudit += cnt;
+                else if (r.status === 'investigating') incidentBreakdown.investigating += cnt;
+                else if (r.status === 'awaiting_reader') incidentBreakdown.awaitingReader += cnt;
+                else if (r.status === 'resolved') {
+                    if (r.resolution_type === 'reader_physical_replacement') incidentBreakdown.resolvedReplacement += cnt;
+                    else if (r.resolution_type === 'internal_library_loss') incidentBreakdown.resolvedInternalLoss += cnt;
+                    else if (r.resolution_type === 'damage_restored') incidentBreakdown.resolvedRepaired += cnt;
+                    else if (r.resolution_type === 'unrepairable_written_off') incidentBreakdown.resolvedUnrepairable += cnt;
+                }
+            }
+            pendingRemediationCount = incidentBreakdown.pendingAudit + incidentBreakdown.investigating + incidentBreakdown.awaitingReader;
+        } catch (e) {
+            // fallback
+        }
 
         const [popular] = await db.execute(`
             SELECT b.id, b.title, a.name as author_name, COUNT(br.id) as borrow_count
@@ -361,24 +393,29 @@ exports.getDashboardStats = async (req, res) => {
             LIMIT 10
         `);
 
-        // 8. Active discipline & remediation cases (overdue unreturned or damaged/lost awaiting physical remediation)
-        const [activeViolationsList] = await db.execute(`
-            SELECT f.id, 0 as amount, f.reason, f.created_at,
-                   IFNULL(f.violation_type, 'overdue') as violation_type,
-                   IFNULL(f.severity, 'none') as severity,
-                   IFNULL(f.remediation_status, 'active_overdue') as remediation_status,
-                   f.remediation_action,
-                   u.id as user_id, u.full_name as reader_name, u.card_number, u.suspended_until,
-                   b.title as book_title
-            FROM fines f
-            JOIN users u ON f.user_id = u.id
-            LEFT JOIN borrow_records br ON f.borrow_record_id = br.id
-            LEFT JOIN book_copies bc ON br.book_copy_id = bc.id
-            LEFT JOIN books b ON bc.book_id = b.id
-            WHERE f.status = 'unpaid' OR f.remediation_status = 'pending_remediation'
-            ORDER BY (f.remediation_status = 'pending_remediation') DESC, f.created_at DESC
-            LIMIT 6
-        `);
+        // 8. Active discipline & remediation cases from drop_box_incidents (100% Non-Monetary)
+        let activeViolationsList = [];
+        try {
+            const [incidentRows] = await db.execute(`
+                SELECT dbi.id, 0 as amount, dbi.incident_code, dbi.incident_type as violation_type,
+                       dbi.status as remediation_status, dbi.severity, dbi.reader_liability,
+                       dbi.created_at,
+                       CONCAT('Sự cố ', dbi.incident_code, ': ', dbi.incident_type, ' (', dbi.status, ')') as reason,
+                       u.id as user_id, u.full_name as reader_name, u.card_number, u.suspended_until,
+                       b.title as book_title
+                FROM drop_box_incidents dbi
+                JOIN borrow_records br ON dbi.borrow_record_id = br.id
+                JOIN users u ON br.user_id = u.id
+                JOIN book_copies bc ON dbi.book_copy_id = bc.id
+                JOIN books b ON bc.book_id = b.id
+                WHERE dbi.status IN ('pending_audit', 'investigating', 'awaiting_reader')
+                ORDER BY dbi.created_at DESC
+                LIMIT 6
+            `);
+            activeViolationsList = incidentRows;
+        } catch (e) {
+            activeViolationsList = [];
+        }
 
         const formattedViolations = activeViolationsList.map(v => ({
             ...v,
@@ -394,9 +431,10 @@ exports.getDashboardStats = async (req, res) => {
                 activeReservations: Number(reservations[0].count) || 0,
                 overdueCount: Number(overdue[0].count) || 0,
                 suspendedReadersCount: Number(suspendedReaders[0].count) || 0,
-                pendingRemediationCount: Number(pendingRemediations[0].count) || 0,
+                pendingRemediationCount,
                 unpaidFinesSum: 0
             },
+            incidentBreakdown,
             popularBooks: popular,
             borrowTrends: trends,
             recentTransactions: recent,
@@ -560,11 +598,11 @@ exports.getAnalytics = async (req, res) => {
             finalTopBooks = allTimeTop;
         }
 
-        // 4. Category share
+        // 4. Category share (chỉ tính đầu sách đang active)
         const [categoryShare] = await db.execute(`
             SELECT c.name, COUNT(bc.id) as value
             FROM categories c
-            LEFT JOIN books b ON b.category_id = c.id
+            LEFT JOIN books b ON b.category_id = c.id AND COALESCE(b.status, 'active') = 'active'
             LEFT JOIN book_copies bc ON bc.book_id = b.id
             GROUP BY c.id, c.name
             HAVING value > 0
@@ -572,61 +610,107 @@ exports.getAnalytics = async (req, res) => {
             LIMIT 6
         `);
 
-        // 5. Non-monetary violation incidents trend (overdue / damaged / lost counts over period)
+        // 5. Non-monetary violation incidents trend from drop_box_incidents (100% Non-Monetary)
         let violationTrendQuery = '';
         if (period === 'day') {
             violationTrendQuery = `
-                SELECT CONCAT(LPAD(h.hour, 2, '0'), ':00') as label, COUNT(f.id) as v
+                SELECT CONCAT(LPAD(h.hour, 2, '0'), ':00') as label, COUNT(dbi.id) as v
                 FROM (
                     SELECT 0 as hour UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION 
                     SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10 UNION SELECT 11 UNION 
                     SELECT 12 UNION SELECT 13 UNION SELECT 14 UNION SELECT 15 UNION SELECT 16 UNION SELECT 17 UNION 
                     SELECT 18 UNION SELECT 19 UNION SELECT 20 UNION SELECT 21 UNION SELECT 22 UNION SELECT 23
                 ) h
-                LEFT JOIN fines f ON HOUR(f.created_at) = h.hour AND DATE(f.created_at) = CURDATE()
+                LEFT JOIN drop_box_incidents dbi ON HOUR(dbi.created_at) = h.hour AND DATE(dbi.created_at) = CURDATE()
                 GROUP BY h.hour, label
                 ORDER BY h.hour ASC
             `;
         } else if (period === 'week') {
             violationTrendQuery = `
-                SELECT DATE_FORMAT(d.date, '%d/%m') as label, COUNT(f.id) as v
+                SELECT DATE_FORMAT(d.date, '%d/%m') as label, COUNT(dbi.id) as v
                 FROM (
                     SELECT CURDATE() - INTERVAL a.a DAY as date
                     FROM (SELECT 0 as a UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6) as a
                 ) d
-                LEFT JOIN fines f ON DATE(f.created_at) = d.date
+                LEFT JOIN drop_box_incidents dbi ON DATE(dbi.created_at) = d.date
                 GROUP BY d.date, label
                 ORDER BY d.date ASC
             `;
         } else if (period === 'year') {
             violationTrendQuery = `
-                SELECT DATE_FORMAT(d.m_date, '%m/%Y') as label, COUNT(f.id) as v
+                SELECT DATE_FORMAT(d.m_date, '%m/%Y') as label, COUNT(dbi.id) as v
                 FROM (
                     SELECT DATE_SUB(CURDATE(), INTERVAL n MONTH) as m_date
-                    FROM (SELECT 5 as n UNION SELECT 4 UNION SELECT 3 UNION SELECT 2 UNION SELECT 1 UNION SELECT 0) num
+                    FROM (
+                        SELECT 11 as n UNION ALL SELECT 10 UNION ALL SELECT 9 UNION ALL SELECT 8
+                        UNION ALL SELECT 7 UNION ALL SELECT 6 UNION ALL SELECT 5 UNION ALL SELECT 4
+                        UNION ALL SELECT 3 UNION ALL SELECT 2 UNION ALL SELECT 1 UNION ALL SELECT 0
+                    ) num
                 ) d
-                LEFT JOIN fines f ON DATE_FORMAT(f.created_at, '%Y-%m') = DATE_FORMAT(d.m_date, '%Y-%m')
+                LEFT JOIN drop_box_incidents dbi ON DATE_FORMAT(dbi.created_at, '%Y-%m') = DATE_FORMAT(d.m_date, '%Y-%m')
                 GROUP BY DATE_FORMAT(d.m_date, '%Y-%m'), label
                 ORDER BY DATE_FORMAT(d.m_date, '%Y-%m') ASC
             `;
         } else {
             violationTrendQuery = `
-                SELECT CONCAT('Tuần ', w.n) as label, COUNT(f.id) as v
+                SELECT CONCAT('Tuần ', w.n) as label, COUNT(dbi.id) as v
                 FROM (SELECT 1 as n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4) w
-                LEFT JOIN fines f ON FLOOR(DATEDIFF(CURDATE(), DATE(f.created_at))/7) = (4 - w.n) AND f.created_at >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
+                LEFT JOIN drop_box_incidents dbi ON FLOOR(DATEDIFF(CURDATE(), DATE(dbi.created_at))/7) = (4 - w.n) AND dbi.created_at >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
                 GROUP BY w.n, label
                 ORDER BY w.n ASC
             `;
         }
-        const [violationTrendRows] = await db.execute(violationTrendQuery);
+        let violationTrendRows = [];
+        try {
+            const [vRows] = await db.execute(violationTrendQuery);
+            violationTrendRows = vRows;
+        } catch (e) {
+            violationTrendRows = [];
+        }
 
         // 6. Summary discipline & circulation metrics (non-monetary)
         const [summaryBorrows] = await db.execute(`SELECT COUNT(*) as count FROM borrow_records br WHERE ${borrowDateFilter}`);
         const [summaryReturns] = await db.execute(`SELECT COUNT(*) as count FROM borrow_records br WHERE ${returnDateFilter} AND br.return_date IS NOT NULL`);
-        const [summaryViolations] = await db.execute(`SELECT COUNT(*) as count FROM fines f WHERE ${fineDateFilter}`);
+        
+        let summaryViolationsCount = 0;
+        let pendingRemediationsCount = 0;
+        let incidentBreakdown = {
+            pendingAudit: 0,
+            investigating: 0,
+            awaitingReader: 0,
+            resolvedReplacement: 0,
+            resolvedInternalLoss: 0,
+            resolvedRepaired: 0,
+            resolvedUnrepairable: 0
+        };
+
+        try {
+            const incFilter = borrowDateFilter.replace(/br\.borrow_date/g, 'dbi.created_at');
+            const [summaryInc] = await db.execute(`SELECT COUNT(*) as count FROM drop_box_incidents dbi WHERE ${incFilter}`);
+            summaryViolationsCount = Number(summaryInc[0]?.count || 0);
+
+            const [incRows] = await db.execute(
+                "SELECT status, resolution_type, COUNT(*) as count FROM drop_box_incidents GROUP BY status, resolution_type"
+            );
+            for (const r of incRows) {
+                const cnt = Number(r.count) || 0;
+                if (r.status === 'pending_audit') incidentBreakdown.pendingAudit += cnt;
+                else if (r.status === 'investigating') incidentBreakdown.investigating += cnt;
+                else if (r.status === 'awaiting_reader') incidentBreakdown.awaitingReader += cnt;
+                else if (r.status === 'resolved') {
+                    if (r.resolution_type === 'reader_physical_replacement') incidentBreakdown.resolvedReplacement += cnt;
+                    else if (r.resolution_type === 'internal_library_loss') incidentBreakdown.resolvedInternalLoss += cnt;
+                    else if (r.resolution_type === 'damage_restored') incidentBreakdown.resolvedRepaired += cnt;
+                    else if (r.resolution_type === 'unrepairable_written_off') incidentBreakdown.resolvedUnrepairable += cnt;
+                }
+            }
+            pendingRemediationsCount = incidentBreakdown.pendingAudit + incidentBreakdown.investigating + incidentBreakdown.awaitingReader;
+        } catch (e) {
+            // fallback
+        }
+
         const [activeOverdueCountRows] = await db.execute(`SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowing' AND DATE(due_date) < CURDATE()`);
         const [suspendedReadersRows] = await db.execute(`SELECT COUNT(*) as count FROM users WHERE role = 'reader' AND suspended_until IS NOT NULL AND suspended_until > NOW()`);
-        const [pendingRemediationsRows] = await db.execute(`SELECT COUNT(*) as count FROM fines WHERE remediation_status = 'pending_remediation' OR (violation_type IN ('damaged', 'lost') AND status = 'unpaid')`);
 
         // 7. Detailed Transactions in period (with exact hour/minute/second)
         const [transactions] = await db.execute(`
@@ -709,13 +793,14 @@ exports.getAnalytics = async (req, res) => {
                 label: f.label,
                 v: Number(f.v) || 0
             })),
+            incidentBreakdown,
             summary: {
                 totalBorrows: Number(summaryBorrows[0]?.count) || 0,
                 totalReturns: Number(summaryReturns[0]?.count) || 0,
-                totalViolations: Number(summaryViolations[0]?.count) || 0,
+                totalViolations: summaryViolationsCount,
                 activeOverdueCount: Number(activeOverdueCountRows[0]?.count) || 0,
                 suspendedReadersCount: Number(suspendedReadersRows[0]?.count) || 0,
-                pendingRemediationsCount: Number(pendingRemediationsRows[0]?.count) || 0,
+                pendingRemediationsCount,
                 totalFineAmount: 0
             },
             transactions: transactions.map(t => ({

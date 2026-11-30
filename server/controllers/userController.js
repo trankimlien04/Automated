@@ -5,6 +5,7 @@ const {
     sendAccountApprovedEmail,
     sendAccountUnlockedEmail,
     sendAccountLockedEmail,
+    sendAccountCreatedEmail,
 } = require('../services/emailService');
 const { validateEmail, validatePhone } = require('../utils/validators');
 const { syncOverdueFines, getReaderCirculationStatus } = require('../services/fineSyncService');
@@ -51,12 +52,15 @@ exports.updateUserStatus = async (req, res) => {
         const wasPending = targetUser.status === 'pending';
         const wasLocked = targetUser.status === 'locked';
 
-        // RBAC enforcement:
+        // RBAC enforcement (khớp với accounts.tsx:344):
         if (req.user && req.user.role === 'librarian' && targetUser.role !== 'reader') {
             return res.status(403).json({ message: 'Thủ thư chỉ có quyền quản lý tài khoản của độc giả!' });
         }
-        if (req.user && req.user.role === 'admin' && targetUser.role === 'owner') {
-            return res.status(403).json({ message: 'Quản trị viên không thể thay đổi trạng thái của Chủ thư viện!' });
+        if (req.user && req.user.role === 'admin' && ['admin', 'owner'].includes(targetUser.role)) {
+            return res.status(403).json({ message: 'Quản trị viên không thể thay đổi trạng thái của Quản trị viên khác hoặc Chủ thư viện!' });
+        }
+        if (req.user && req.user.role === 'owner' && targetUser.role === 'owner' && Number(targetUser.id) !== Number(req.user.id)) {
+            return res.status(403).json({ message: 'Chủ thư viện không thể thay đổi trạng thái của Chủ thư viện khác!' });
         }
         if (req.user && Number(targetUser.id) === Number(req.user.id)) {
             return res.status(400).json({ message: 'Bạn không thể tự khóa tài khoản của chính mình!' });
@@ -223,6 +227,18 @@ exports.updateUserStatus = async (req, res) => {
             );
         }
 
+        // Ghi nhật ký hệ thống (activity_logs) cho mọi thao tác duyệt / khóa / mở khóa tài khoản
+        await db.execute(
+            'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+            [
+                req.user?.id || targetUserId,
+                'UPDATE_USER_STATUS',
+                'users',
+                targetUserId,
+                `Đổi trạng thái tài khoản "${targetUser.full_name}" (${targetUser.email}, vai trò: ${targetUser.role}) từ "${targetUser.status}" -> "${status}"`
+            ]
+        ).catch(() => {});
+
         const lockMailDelivered = lockEmailResult?.mode === 'smtp_real' && lockEmailResult?.success;
         res.status(200).json({
             message: status === 'locked'
@@ -254,6 +270,10 @@ exports.getUserProfile = async (req, res) => {
         if (users.length === 0) {
             return res.status(404).json({ message: 'Không tìm thấy người dùng' });
         }
+        // Thủ thư chỉ được xem hồ sơ độc giả hoặc hồ sơ của chính mình
+        if (req.user.role === 'librarian' && users[0].role !== 'reader' && Number(users[0].id) !== Number(req.user.id)) {
+            return res.status(403).json({ message: 'Thủ thư chỉ có quyền xem hồ sơ của độc giả hoặc tài khoản cá nhân!' });
+        }
         res.status(200).json(users[0]);
     } catch (error) {
         console.error('Lỗi khi lấy thông tin người dùng:', error);
@@ -281,9 +301,11 @@ exports.getMyProfile = async (req, res) => {
             await syncOverdueFines(userId);
             const circulationStatus = await getReaderCirculationStatus(userId);
 
-            // Thống kê dành cho Độc giả
+            // Thống kê dành cho Độc giả (Đồng bộ với logic hạn ngạch: tính cả sách đang chờ kiểm kê hòm trả 24/7)
             const [borrowing] = await db.execute(
-                'SELECT COUNT(*) as count FROM borrow_records WHERE user_id = ? AND status = "borrowing"',
+                `SELECT COUNT(*) as count FROM borrow_records 
+                 WHERE user_id = ? 
+                   AND (status = 'borrowing' OR (status = 'returned_drop_box' AND drop_box_status = 'pending_audit'))`,
                 [userId]
             );
             const [totalBorrowed] = await db.execute(
@@ -435,6 +457,12 @@ exports.changePassword = async (req, res) => {
         const newHash = await bcrypt.hash(newPassword, 10);
         await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, userId]);
 
+        // Đánh dấu đã đọc thông báo nhắc đổi mật khẩu mặc định lần đầu (nếu có)
+        await db.execute(
+            `UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0 AND title LIKE '🎉 Chào mừng! Tài khoản % đã được kích hoạt'`,
+            [userId]
+        ).catch(() => {});
+
         // Ghi activity log
         await db.execute(
             'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
@@ -455,10 +483,20 @@ exports.createUser = async (req, res) => {
         if (!fullName || !email || !password || !role) {
             return res.status(400).json({ message: 'Vui lòng cung cấp đầy đủ họ tên, email, mật khẩu và vai trò' });
         }
+        if (!['reader', 'librarian', 'admin', 'owner'].includes(role)) {
+            return res.status(400).json({ message: 'Vai trò tài khoản không hợp lệ (chỉ chấp nhận reader, librarian, admin, owner)' });
+        }
+        if (String(password).length < 6) {
+            return res.status(400).json({ message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
+        }
 
-        // RBAC enforcement: Admin cannot create Owner account
-        if (req.user && req.user.role === 'admin' && role === 'owner') {
-            return res.status(403).json({ message: 'Quản trị viên không có quyền tạo tài khoản Chủ thư viện / Giám đốc!' });
+        // RBAC enforcement: Admin cannot create Owner or peer Admin accounts (only Owner can)
+        if (req.user && req.user.role === 'admin' && ['admin', 'owner'].includes(role)) {
+            return res.status(403).json({
+                message: role === 'owner'
+                    ? 'Quản trị viên không có quyền tạo tài khoản Chủ thư viện / Giám đốc!'
+                    : 'Chỉ Chủ thư viện / Giám đốc mới có quyền tạo thêm tài khoản Quản trị viên IT!'
+            });
         }
 
         const emailCheck = validateEmail(email);
@@ -505,9 +543,121 @@ exports.createUser = async (req, res) => {
 
         await db.execute('UPDATE users SET card_number = ? WHERE id = ?', [finalCardNumber, newId]);
 
-        res.status(201).json({ message: 'Tạo tài khoản thành công!', cardNumber: finalCardNumber });
+        await db.execute(
+            'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+            [
+                req.user?.id || newId,
+                'CREATE_USER',
+                'users',
+                newId,
+                `Tạo tài khoản mới "${fullName.trim()}" (${cleanEmail}, vai trò: ${role}, mã thẻ: ${finalCardNumber})`
+            ]
+        ).catch(() => {});
+
+        // Gửi thông báo chào mừng In-App cho tài khoản vừa tạo
+        const roleLabelMap = {
+            reader: 'Độc giả',
+            librarian: 'Thủ thư',
+            admin: 'Quản trị viên',
+            owner: 'Chủ thư viện'
+        };
+        const roleLabel = roleLabelMap[role] || role;
+        await db.execute(
+            'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
+            [
+                newId,
+                `🎉 Chào mừng! Tài khoản ${roleLabel} đã được kích hoạt`,
+                `Tài khoản ${roleLabel} (${finalCardNumber}) của bạn đã sẵn sàng sử dụng. Vì lý do bảo mật, vui lòng vào mục Hồ sơ cá nhân để đổi mật khẩu mặc định ngay nhé!`
+            ]
+        ).catch(() => {});
+
+        // Tự động gửi Email cấp tài khoản kèm thông tin đăng nhập tới địa chỉ email vừa tạo
+        let emailResult = null;
+        try {
+            emailResult = await sendAccountCreatedEmail({
+                to: cleanEmail,
+                userId: newId,
+                fullName: fullName.trim(),
+                role,
+                cardNumber: finalCardNumber,
+                cardExpiry,
+                tempPassword: password,
+                createdByName: req.user?.fullName || 'Quản trị hệ thống'
+            });
+        } catch (mailErr) {
+            console.error('Lỗi gửi email cấp tài khoản mới:', mailErr?.message || mailErr);
+        }
+
+        const mailDelivered = emailResult?.mode === 'smtp_real' && emailResult?.success;
+        res.status(201).json({
+            message: mailDelivered
+                ? `Tạo tài khoản ${roleLabel} (${finalCardNumber}) thành công & đã gửi email thông tin đăng nhập tới ${cleanEmail}!`
+                : `Tạo tài khoản ${roleLabel} (${finalCardNumber}) thành công!`,
+            cardNumber: finalCardNumber,
+            emailSent: Boolean(emailResult?.success),
+            emailMode: emailResult?.mode || null
+        });
     } catch (error) {
         console.error('Lỗi khi tạo tài khoản:', error);
         res.status(500).json({ message: 'Lỗi server khi tạo tài khoản' });
+    }
+};
+
+// PUT /api/users/:id/renew-card - Gia hạn thời hạn thẻ thư viện của độc giả
+exports.renewReaderCard = async (req, res) => {
+    const targetUserId = parseInt(req.params.id, 10);
+    const addYears = Math.min(10, Math.max(1, parseInt(req.body?.years || 4, 10) || 4));
+    try {
+        if (!targetUserId) {
+            return res.status(400).json({ message: 'ID độc giả không hợp lệ' });
+        }
+
+        const [users] = await db.execute(
+            'SELECT id, full_name, email, role, card_number, card_expiry, status FROM users WHERE id = ?',
+            [targetUserId]
+        );
+        if (users.length === 0) {
+            return res.status(404).json({ message: 'Không tìm thấy tài khoản độc giả' });
+        }
+        const target = users[0];
+        if (target.role !== 'reader') {
+            return res.status(400).json({ message: 'Chỉ hỗ trợ gia hạn thẻ thư viện cho tài khoản độc giả!' });
+        }
+
+        const baseDate = target.card_expiry && new Date(target.card_expiry).getTime() > Date.now()
+            ? new Date(target.card_expiry)
+            : new Date();
+        baseDate.setFullYear(baseDate.getFullYear() + addYears);
+        const newExpiryStr = baseDate.toISOString().slice(0, 10);
+
+        await db.execute('UPDATE users SET card_expiry = ? WHERE id = ?', [newExpiryStr, targetUserId]);
+
+        await db.execute(
+            'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+            [
+                req.user.id,
+                'RENEW_READER_CARD',
+                'users',
+                targetUserId,
+                `Gia hạn thẻ thư viện ${target.card_number || '#' + targetUserId} cho độc giả ${target.full_name} thêm ${addYears} năm (Hạn mới: ${baseDate.toLocaleDateString('vi-VN')})`
+            ]
+        ).catch(() => {});
+
+        await db.execute(
+            'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
+            [
+                targetUserId,
+                '🪪 Thẻ thư viện đã được gia hạn',
+                `Thẻ thư viện ${target.card_number || ''} của bạn vừa được gia hạn thêm ${addYears} năm. Thời hạn sử dụng mới đến hết ngày ${baseDate.toLocaleDateString('vi-VN')}.`
+            ]
+        ).catch(() => {});
+
+        return res.status(200).json({
+            message: `Đã gia hạn thẻ cho độc giả "${target.full_name}" đến ngày ${baseDate.toLocaleDateString('vi-VN')}!`,
+            cardExpiry: newExpiryStr
+        });
+    } catch (error) {
+        console.error('Lỗi khi gia hạn thẻ độc giả:', error);
+        return res.status(500).json({ message: 'Lỗi server khi gia hạn thẻ thư viện' });
     }
 };

@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
+import { ThemeToggle } from "@/components/theme-toggle";
 import api from "@/services/api";
 
 interface SearchResults {
@@ -286,7 +287,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
     (results.logs && results.logs.length > 0);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 sm:gap-4 border-b border-border bg-background/90 px-3 sm:px-4 backdrop-blur-md md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 sm:gap-4 border-b border-border/60 bg-background/80 px-3 sm:px-4 backdrop-blur-xl md:px-6 transition-all duration-300">
       <SidebarTrigger className="shrink-0" />
       <div className="hidden md:block min-w-0">
         <h1 className="font-display text-xl font-semibold leading-none truncate">{title}</h1>
@@ -710,6 +711,9 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
             </div>
           )}
         </div>
+
+        {/* Theme Toggle (Light / Dark Mode) */}
+        <ThemeToggle />
 
         {/* Notification Bell with Dynamic Counter */}
         <Link to="/notifications" title="Trung tâm thông báo">

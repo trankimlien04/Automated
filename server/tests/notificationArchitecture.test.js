@@ -255,6 +255,7 @@ test('Suspension notification fires ONLY on non-suspended -> suspended transitio
     for (const k of envKeys) delete process.env[k];
 
     db.execute = async (sql, params = []) => {
+        if (sql.includes('SELECT status, role FROM users WHERE id = ?')) return [[{ status: 'active' }], []];
         if (sql.includes('SELECT host, port, secure, username, password_encrypted')) return [[], []];
         if (sql.includes('SELECT id, full_name, email, card_number FROM users WHERE id = ?')) {
             return [[{ id: 55, full_name: 'Trần Văn B', email: 'b@example.com', card_number: 'LIB-RD-000055' }], []];
@@ -331,6 +332,7 @@ test('Reservation ready sends both In-app + Email once and optional email prefer
     for (const k of envKeys) delete process.env[k];
 
     db.execute = async (sql, params = []) => {
+        if (sql.includes('SELECT status, role FROM users WHERE id = ?')) return [[{ status: 'active' }], []];
         if (sql.includes('SELECT host, port, secure, username, password_encrypted')) return [[], []];
         if (sql.includes('SELECT email_receipts FROM user_preferences')) {
             return [[{ email_receipts: storedPref }], []];
@@ -434,6 +436,7 @@ test('Drop Box 24/7 normal audit sends In-app ONLY while damaged/missing sends E
 
     let currentAuditAction = 'verify_intact';
     const mockDbHandler = async (sql, params = []) => {
+        if (sql.includes('SELECT status, role FROM users WHERE id = ?')) return [[{ status: 'active' }], []];
         if (sql.includes('SELECT host, port, secure, username, password_encrypted')) return [[], []];
         if (sql.includes('SHOW COLUMNS FROM return_slips') || sql.includes('SHOW COLUMNS FROM borrow_records')) return [[{ Field: 'ok' }], []];
         if (sql.includes('FROM borrow_records br') && sql.includes('br.id = ?')) {

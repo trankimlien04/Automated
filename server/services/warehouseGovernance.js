@@ -181,7 +181,9 @@ const checkBookDisposalBlockers = async (executor, bookId) => {
     const [borrowedRows] = await conn.execute(
         `SELECT COUNT(*) AS count
          FROM book_copies bc
-         LEFT JOIN borrow_records br ON br.book_copy_id = bc.id AND br.status = 'borrowing'
+         LEFT JOIN borrow_records br
+           ON br.book_copy_id = bc.id
+          AND br.status IN ('borrowing', 'overdue', 'returned_drop_box')
          WHERE bc.book_id = ? AND (bc.status = 'borrowed' OR br.id IS NOT NULL)`,
         [bookId]
     );
@@ -580,11 +582,20 @@ const executeApprovedRequest = async (connection, { request, detail, reviewerId 
         const beforeSnapshot = await buildBookSnapshot(connection, bookId);
         const targetStatus = payload.disposal_status === 'inactive' ? 'inactive' : 'disposed';
 
+        // Giải phóng ràng buộc UNIQUE(isbn) khi thanh lý (ISBN gốc vẫn được lưu đầy đủ trong beforeSnapshot & activity_logs)
+        // Đồng thời ngừng lưu hành các bản sao vật lý còn lại để không còn bị tính là 'available'
         await connection.execute(
             `UPDATE books
-             SET status = ?, deleted_at = NOW(), deleted_by = ?, available_copies = 0
+             SET status = ?, deleted_at = NOW(), deleted_by = ?, available_copies = 0, total_copies = 0, isbn = NULL
              WHERE id = ?`,
             [targetStatus, reviewerId, bookId]
+        );
+        await connection.execute(
+            `UPDATE book_copies
+             SET status = 'lost',
+                 condition_note = TRIM(CONCAT(COALESCE(condition_note, ''), ' [Đã thanh lý đầu sách]'))
+             WHERE book_id = ? AND status = 'available'`,
+            [bookId]
         );
 
         const afterSnapshot = await buildBookSnapshot(connection, bookId);

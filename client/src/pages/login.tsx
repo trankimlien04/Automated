@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { ThemeToggle } from "@/components/theme-toggle";
 import api from "@/services/api";
 import { toast } from "sonner";
 import { isValidEmail, isValidPhone, sanitizePhoneInput, validateEmailInput, validatePhoneInput } from "@/lib/validators";
@@ -94,8 +95,20 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [showForgotNewPass, setShowForgotNewPass] = useState(false);
 
-  const { login } = useAuth();
+  const { login, token, user } = useAuth();
   const navigate = useNavigate();
+
+  // Tự động đồng bộ vào hệ thống khi đã có phiên đăng nhập (kể cả từ tab khác)
+  useEffect(() => {
+    if (token && user) {
+      navigate("/", { replace: true });
+    }
+  }, [token, user, navigate]);
+
+  useEffect(() => {
+    document.documentElement.removeAttribute("data-actor");
+    document.body.removeAttribute("data-actor");
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -273,6 +286,14 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden flex items-center justify-center px-4 py-6 sm:px-6 lg:px-10">
+      {/* Top-right Theme Toggle */}
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30">
+        <ThemeToggle
+          variant="outline"
+          className="bg-card/70 hover:bg-card text-foreground border-border/80 backdrop-blur-md shadow-md"
+        />
+      </div>
+
       {/* Full-bleed Library Background Image + Atmospheric Emerald/Warm Scrim */}
       <div className="fixed inset-0 -z-10 overflow-hidden bg-[#132219]">
         <img

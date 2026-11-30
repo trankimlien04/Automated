@@ -204,64 +204,30 @@ export function SmartDemandForecastPanel() {
       </CardHeader>
 
       <CardContent className="p-4 sm:p-5 space-y-5">
-        {/* Tóm tắt nhanh 2 chỉ số */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`h-8 w-8 rounded-lg grid place-items-center shrink-0 ${
-                  summary.bottleneckCount > 0
-                    ? "bg-amber-500/12 text-amber-700"
-                    : "bg-emerald-500/12 text-emerald-700"
-                }`}
-              >
-                <Flame className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-foreground truncate">Đầu sách quá tải</p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {summary.bottleneckCount > 0
-                    ? `Đề xuất nhập thêm +${summary.totalRecommendedCopies} bản`
-                    : "Đang đáp ứng đủ nhu cầu mượn"}
-                </p>
-              </div>
-            </div>
-            <span
-              className={`font-display text-lg font-bold tabular-nums shrink-0 ${
-                summary.bottleneckCount > 0 ? "text-amber-700" : "text-emerald-700"
-              }`}
-            >
-              {summary.bottleneckCount}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-8 w-8 rounded-lg bg-sky-500/12 text-sky-700 grid place-items-center shrink-0">
-                <Snowflake className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-foreground truncate">Sách tồn kho lạnh (&gt; 6 tháng)</p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {summary.primeShelfDeadStockCount > 0
-                    ? `${summary.primeShelfDeadStockCount} đầu sách đang ở kệ mặt tiền`
-                    : "100% bản sao chưa có lượt mượn > 180 ngày"}
-                </p>
-              </div>
-            </div>
-            <span className="font-display text-lg font-bold tabular-nums text-sky-700 shrink-0">
-              {summary.deadStockCount}
-            </span>
-          </div>
-        </div>
-
         {/* PHẦN 1: ĐẦU SÁCH QUÁ TẢI */}
         <section className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <Flame className="h-4 w-4 text-amber-600 shrink-0" />
-              Đầu sách quá tải
-            </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <Flame className="h-4 w-4 text-amber-600 shrink-0" />
+                Đầu sách quá tải
+              </h3>
+              <Badge
+                variant="secondary"
+                className={`font-bold text-xs ${
+                  summary.bottleneckCount > 0
+                    ? "text-amber-700 bg-amber-500/10 border-amber-500/20"
+                    : "text-emerald-700 bg-emerald-500/10 border-emerald-500/20"
+                }`}
+              >
+                {summary.bottleneckCount} đầu sách
+              </Badge>
+              {summary.bottleneckCount > 0 && (
+                <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-xs font-medium">
+                  Đề xuất nhập thêm +{summary.totalRecommendedCopies} bản
+                </Badge>
+              )}
+            </div>
             {bottlenecks.length > 0 && (
               <span className="text-[11px] text-amber-700 font-medium">
                 Ưu tiên đề xuất nhập bổ sung
@@ -398,13 +364,24 @@ export function SmartDemandForecastPanel() {
         </section>
 
         {/* PHẦN 2: SÁCH TỒN KHO LẠNH */}
-        <section className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <Snowflake className="h-4 w-4 text-sky-600 shrink-0" />
-              Sách tồn kho lạnh (&gt; 6 tháng chưa mượn)
-            </h3>
-            <span className="text-[11px] text-muted-foreground">
+        <section className="space-y-2.5 pt-3 border-t border-border/70">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <Snowflake className="h-4 w-4 text-sky-600 shrink-0" />
+                Sách tồn kho lạnh (&gt; 6 tháng chưa mượn)
+              </h3>
+              <Badge variant="secondary" className="font-bold text-sky-700 bg-sky-500/10 border-sky-500/20 text-xs">
+                {summary.deadStockCount} đầu sách
+              </Badge>
+              {summary.primeShelfDeadStockCount > 0 && (
+                <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-xs font-semibold gap-1">
+                  <MapPin className="h-3 w-3 text-amber-600 shrink-0" />
+                  {summary.primeShelfDeadStockCount} đầu sách đang ở kệ mặt tiền
+                </Badge>
+              )}
+            </div>
+            <span className="text-[11px] text-muted-foreground font-medium">
               {deadStock.length > 0
                 ? `Hiển thị ${Math.min(deadStock.length, 4)}/${summary.deadStockCount} đầu sách cần luân chuyển`
                 : "Không có sách tồn kho lạnh"}

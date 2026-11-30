@@ -18,12 +18,12 @@ async function syncSmartDueReminders(targetUserId = null, forceInsert = false) {
                    DATEDIFF(DATE(br.due_date), CURDATE()) as days_diff,
                    bc.qr_code as copy_qr, b.id as book_id, b.title,
                    u.full_name, u.email, u.card_number,
-                   (SELECT COUNT(*) FROM reservations r WHERE r.book_id = b.id AND r.status IN ('pending', 'ready') AND r.user_id != br.user_id) as waiting_reservations
+                   (SELECT COUNT(*) FROM reservations r WHERE r.book_id = b.id AND r.status IN ('waiting', 'pending', 'notified', 'accepted', 'ready') AND r.user_id != br.user_id) as waiting_reservations
             FROM borrow_records br
             JOIN book_copies bc ON br.book_copy_id = bc.id
             JOIN books b ON bc.book_id = b.id
             JOIN users u ON br.user_id = u.id
-            WHERE br.status = 'borrowing' AND DATEDIFF(DATE(br.due_date), CURDATE()) <= 3
+            WHERE br.status IN ('borrowing', 'overdue') AND DATEDIFF(DATE(br.due_date), CURDATE()) <= 3
         `;
         const params = [];
         if (targetUserId) {
@@ -74,15 +74,24 @@ async function syncSmartDueReminders(targetUserId = null, forceInsert = false) {
 
             if (!notifTitle) continue;
 
-            // Kiểm tra xem trong ngày hôm nay đã tạo thông báo cấp độ này cho cuốn sách này chưa
+            // Kiểm tra xem trong ngày hôm nay đã tạo thông báo cấp độ này (kể cả từ cron 08:00 dueReminderService) cho cuốn sách này chưa
             if (!forceInsert) {
+                const cronAltPrefix = daysDiff >= 1
+                    ? 'Nhắc nhở trả sách sắp đến hạn%'
+                    : daysDiff === 0
+                        ? '⚠️ HẠN CHÓT:%'
+                        : '🚨 CẢNH BÁO QUÁ HẠN%';
                 const [existing] = await db.execute(
                     `SELECT id FROM notifications 
                      WHERE user_id = ? 
-                       AND (title = ? OR (title LIKE ? AND message LIKE ?))
+                       AND (
+                         title = ?
+                         OR (title LIKE ? AND message LIKE ?)
+                         OR (title LIKE ? AND message LIKE ?)
+                       )
                        AND DATE(created_at) = CURDATE()
                      LIMIT 1`,
-                    [item.user_id, notifTitle, `${levelPrefix}%`, `%${item.title}%`]
+                    [item.user_id, notifTitle, `${levelPrefix}%`, `%${item.title}%`, cronAltPrefix, `%${item.title}%`]
                 );
                 if (existing.length > 0) {
                     continue;
@@ -288,8 +297,8 @@ exports.deleteNotification = async (req, res) => {
             return res.status(404).json({ message: 'Không tìm thấy thông báo' });
         }
 
-        if (notifications[0].user_id !== userId && !['admin', 'owner'].includes(req.user.role)) {
-            return res.status(403).json({ message: 'Bạn không có quyền xóa thông báo này' });
+        if (notifications[0].user_id !== userId && req.user.role !== 'owner') {
+            return res.status(403).json({ message: 'Bạn không có quyền xóa thông báo của người khác' });
         }
 
         await db.execute('DELETE FROM notifications WHERE id = ?', [id]);
@@ -378,6 +387,12 @@ exports.broadcastNotification = async (req, res) => {
 
     if (!['admin', 'librarian', 'owner'].includes(senderRole)) {
         return res.status(403).json({ message: 'Bạn không có quyền phát thông báo hệ thống' });
+    }
+
+    if (senderRole === 'librarian' && !targetUserId && audience !== 'readers') {
+        return res.status(403).json({
+            message: 'Thủ thư chỉ có quyền phát thông báo nghiệp vụ đến nhóm Độc giả (readers) hoặc độc giả cụ thể.'
+        });
     }
 
     if (!title || !message) {

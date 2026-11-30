@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Mail, Phone, Lock, Unlock, Plus, UserPlus, ShieldAlert, Crown, CheckCircle, XCircle } from "lucide-react";
+import { Search, Mail, Phone, Lock, Unlock, Plus, UserPlus, ShieldAlert, Crown, CheckCircle, XCircle, Eye, EyeOff } from "lucide-react";
 import api from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -52,6 +52,7 @@ export default function AccountsPage() {
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [newPhone, setNewPhone] = useState("");
   const [newRole, setNewRole] = useState("librarian"); // Defaults to Librarian
 
@@ -130,7 +131,7 @@ export default function AccountsPage() {
       cancelText: "Hủy",
       onConfirm: async () => {
         try {
-          await api.post("/users", {
+          const res = await api.post("/users", {
             fullName: newName.trim(),
             email: newEmail.trim(),
             password: newPassword,
@@ -138,7 +139,7 @@ export default function AccountsPage() {
             phone: newPhone ? newPhone.trim() : null,
           });
 
-          toast.success(`Tạo tài khoản ${roleMap[newRole]} thành công!`);
+          toast.success(res.data?.message || `Tạo tài khoản ${roleMap[newRole]} thành công!`);
           setIsDialogOpen(false);
 
           // Reset form fields
@@ -226,7 +227,24 @@ export default function AccountsPage() {
                       <p className="text-[11px] text-destructive mt-1">Email không đúng định dạng (Ví dụ: user@example.com)</p>
                     )}
                   </div>
-                  <Input placeholder="Mật khẩu đăng nhập mặc định" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+                  <div className="relative">
+                    <Input 
+                      placeholder="Mật khẩu đăng nhập mặc định" 
+                      type={showNewPassword ? "text" : "password"} 
+                      value={newPassword} 
+                      onChange={(e) => setNewPassword(e.target.value)} 
+                      className="pr-10"
+                      required 
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <div>
                     <Input
                       placeholder="Số điện thoại (10 chữ số, VD: 0901234567)"
@@ -249,11 +267,13 @@ export default function AccountsPage() {
                       </SelectTrigger>
                       <SelectContent>
                         {user?.role === "owner" && (
-                          <SelectItem value="owner">Chủ thư viện / Giám đốc (Owner)</SelectItem>
+                          <>
+                            <SelectItem value="owner">Chủ thư viện / Giám đốc (Owner)</SelectItem>
+                            <SelectItem value="admin">Quản trị viên IT (Admin)</SelectItem>
+                          </>
                         )}
                         <SelectItem value="librarian">Thủ thư (Librarian)</SelectItem>
                         <SelectItem value="reader">Độc giả (Reader)</SelectItem>
-                        <SelectItem value="admin">Quản trị viên IT (Admin)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

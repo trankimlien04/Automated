@@ -319,50 +319,77 @@ async function clearSmtpConfig() {
 
 /**
  * Base email layout with Athenaeum Smart Library 4.0 branding
+ * Tối ưu tương phản cho cả Light Mode & Dark Mode (bao gồm Gmail iOS/Android, Apple Mail, Outlook):
+ * - Không dùng linear-gradient cho nền chứa chữ trắng (Gmail iOS không đảo màu gradient nhưng lại đảo chữ trắng thành đen).
+ * - Dùng nền màu đơn sắc (solid background-color) + viền nhấn thương hiệu + meta color-scheme & @media prefers-color-scheme: dark.
  */
 function createEmailTemplate({ headerBadge, headerTitle, subtitle, contentHtml, actionButtonText, actionButtonUrl }) {
     return `
     <!DOCTYPE html>
-    <html lang="vi">
+    <html lang="vi" xmlns="http://www.w3.org/1999/xhtml">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="color-scheme" content="light dark">
+        <meta name="supported-color-schemes" content="light dark">
         <title>${headerTitle}</title>
         <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; background-color: #f1f5f9; color: #1e293b; }
-            .container { max-width: 600px; margin: 24px auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08); border: 1px solid #e2e8f0; }
-            .header { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%); padding: 32px 24px; text-align: center; color: #ffffff; }
-            .badge { display: inline-block; padding: 4px 12px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
-            .title { font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #ffffff; }
-            .subtitle { font-size: 13px; opacity: 0.9; margin: 0; color: #cbd5e1; }
-            .body { padding: 28px 24px; }
-            .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 18px 0; }
-            .btn { display: inline-block; background: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 700; font-size: 14px; text-align: center; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
-            .footer { background: #f8fafc; padding: 20px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; }
+            :root { color-scheme: light dark; supported-color-schemes: light dark; }
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; background-color: #f1f5f9; color: #1e293b; -webkit-text-size-adjust: 100%; }
+            .email-wrapper { width: 100%; background-color: #f1f5f9; padding: 20px 12px; box-sizing: border-box; }
+            .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08); border: 1px solid #e2e8f0; border-top: 5px solid #2563eb; }
+            .header { background-color: #f8fafc; padding: 26px 24px 22px 24px; text-align: center; border-bottom: 1px solid #e2e8f0; }
+            .badge { display: inline-block; padding: 5px 14px; background-color: #dbeafe; border: 1px solid #93c5fd; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px; color: #1d4ed8; }
+            .title { font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #0f172a; line-height: 1.3; }
+            .subtitle { font-size: 13px; margin: 0; color: #475569; line-height: 1.5; }
+            .body { padding: 26px 24px; background-color: #ffffff; color: #1e293b; line-height: 1.6; }
+            .card { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 18px 0; color: #1e293b; }
+            .btn { display: inline-block; background-color: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 700; font-size: 14px; text-align: center; }
+            .action-hint { margin-top: 20px; padding: 12px 16px; border-radius: 8px; background-color: #eff6ff; border: 1px solid #bfdbfe; text-align: center; font-size: 13px; color: #1e3a8a; }
+            .footer { background-color: #f8fafc; padding: 20px 24px; text-align: center; font-size: 12px; color: #475569; border-top: 1px solid #e2e8f0; }
             .footer p { margin: 4px 0; }
-            .highlight { color: #2563eb; font-weight: 700; }
+            .footer-note { font-size: 11px; color: #64748b; margin-top: 10px; }
+            .highlight { color: #1d4ed8; font-weight: 700; }
             .danger { color: #dc2626; font-weight: 700; }
+
+            @media (prefers-color-scheme: dark) {
+                body, .email-wrapper { background-color: #0f172a !important; color: #e2e8f0 !important; }
+                .container { background-color: #1e293b !important; border-color: #334155 !important; border-top-color: #3b82f6 !important; }
+                .header { background-color: #172033 !important; border-bottom-color: #334155 !important; }
+                .badge { background-color: #1e3a8a !important; border-color: #3b82f6 !important; color: #dbeafe !important; }
+                .title { color: #f8fafc !important; }
+                .subtitle { color: #cbd5e1 !important; }
+                .body { background-color: #1e293b !important; color: #e2e8f0 !important; }
+                .card { background-color: #0f172a !important; border-color: #334155 !important; color: #e2e8f0 !important; }
+                .action-hint { background-color: #172554 !important; border-color: #1d4ed8 !important; color: #dbeafe !important; }
+                .footer { background-color: #172033 !important; border-top-color: #334155 !important; color: #cbd5e1 !important; }
+                .footer-note { color: #94a3b8 !important; }
+                .highlight { color: #60a5fa !important; }
+                .danger { color: #f87171 !important; }
+            }
         </style>
     </head>
-    <body>
-        <div class="container">
-            <div class="header">
-                <span class="badge">${headerBadge || 'Smart Library 4.0'}</span>
-                <h1 class="title">📚 Athenaeum Library</h1>
-                <p class="subtitle">${subtitle || 'Hệ thống Quản lý Thư viện Thông minh'}</p>
-            </div>
-            <div class="body">
-                ${contentHtml}
-                ${actionButtonText && actionButtonUrl ? (
-            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(String(actionButtonUrl))
-                ? `<div style="margin-top: 20px; padding: 12px 16px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; text-align: center; font-size: 13px; color: #1e3a8a;">💻 <strong>${escapeHtml(actionButtonText)}:</strong> Mở hệ thống Thư viện Athenaeum trên trình duyệt của bạn để tiếp tục.</div>`
-                : `<div style="text-align: center; margin-top: 24px;"><a href="${actionButtonUrl}" class="btn">${actionButtonText}</a></div>`
-        ) : ''}
-            </div>
-            <div class="footer">
-                <p><strong>Thư viện Thông minh Athenaeum</strong> - Phục vụ lưu thông 24/7</p>
-                <p>Hòm trả sách thông minh 24/7 luôn sẵn sàng ngoài giờ hành chính tại Cổng chính thư viện.</p>
-                <p style="font-size: 11px; color: #94a3b8; margin-top: 10px;">Email tự động từ hệ thống. Vui lòng không trả lời trực tiếp email này.</p>
+    <body style="margin: 0; padding: 0; background-color: #f1f5f9; color: #1e293b;">
+        <div class="email-wrapper" style="background-color: #f1f5f9; padding: 20px 12px;">
+            <div class="container" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; border-top: 5px solid #2563eb;">
+                <div class="header" style="background-color: #f8fafc; padding: 26px 24px 22px 24px; text-align: center; border-bottom: 1px solid #e2e8f0;">
+                    <span class="badge" style="display: inline-block; padding: 5px 14px; background-color: #dbeafe; border: 1px solid #93c5fd; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px; color: #1d4ed8;">${headerBadge || 'Smart Library 4.0'}</span>
+                    <h1 class="title" style="font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #0f172a;">📚 Athenaeum Library</h1>
+                    <p class="subtitle" style="font-size: 13px; margin: 0; color: #475569;">${subtitle || 'Hệ thống Quản lý Thư viện Thông minh'}</p>
+                </div>
+                <div class="body" style="padding: 26px 24px; background-color: #ffffff; color: #1e293b;">
+                    ${contentHtml}
+                    ${actionButtonText && actionButtonUrl ? (
+                /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(String(actionButtonUrl))
+                    ? `<div class="action-hint" style="margin-top: 20px; padding: 12px 16px; border-radius: 8px; background-color: #eff6ff; border: 1px solid #bfdbfe; text-align: center; font-size: 13px; color: #1e3a8a;">💻 <strong>${escapeHtml(actionButtonText)}:</strong> Mở hệ thống Thư viện Athenaeum trên trình duyệt của bạn để tiếp tục.</div>`
+                    : `<div style="text-align: center; margin-top: 24px;"><a href="${actionButtonUrl}" class="btn" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 700; font-size: 14px;">${actionButtonText}</a></div>`
+            ) : ''}
+                </div>
+                <div class="footer" style="background-color: #f8fafc; padding: 20px 24px; text-align: center; font-size: 12px; color: #475569; border-top: 1px solid #e2e8f0;">
+                    <p style="margin: 4px 0;"><strong>Thư viện Thông minh Athenaeum</strong> - Phục vụ lưu thông 24/7</p>
+                    <p style="margin: 4px 0;">Hòm trả sách thông minh 24/7 luôn sẵn sàng ngoài giờ hành chính tại Cổng chính thư viện.</p>
+                    <p class="footer-note" style="font-size: 11px; color: #64748b; margin-top: 10px;">Email tự động từ hệ thống. Vui lòng không trả lời trực tiếp email này.</p>
+                </div>
             </div>
         </div>
     </body>
@@ -1355,6 +1382,91 @@ async function sendPasswordResetEmail({ to, userId, fullName, resetCode, resetUr
     });
 }
 
+/**
+ * Kịch bản 13: Gửi email chào mừng & thông tin đăng nhập khi Quản trị viên / Chủ thư viện tạo tài khoản mới
+ */
+async function sendAccountCreatedEmail({
+    to,
+    userId,
+    fullName,
+    role = 'reader',
+    cardNumber = null,
+    cardExpiry = null,
+    tempPassword = '',
+    createdByName = 'Quản trị hệ thống'
+}) {
+    const roleLabelMap = {
+        reader: 'Độc giả',
+        librarian: 'Thủ thư',
+        admin: 'Quản trị viên (Admin)',
+        owner: 'Chủ thư viện / Giám đốc'
+    };
+    const roleLabel = roleLabelMap[role] || role;
+    const safeName = escapeHtml(fullName || 'Bạn');
+    const safeEmail = escapeHtml(to || '');
+    const safeCard = escapeHtml(cardNumber || '');
+    const safePassword = escapeHtml(tempPassword || '');
+    const safeCreator = escapeHtml(createdByName || 'Quản trị hệ thống');
+    const expiryLabel = cardExpiry ? formatLocalDateVN(cardExpiry) : null;
+    const loginUrl = buildFrontendUrl('/login');
+
+    const subject = `🎉 [Athenaeum] Bạn đã được cấp tài khoản ${roleLabel} — Sẵn sàng đăng nhập`;
+
+    const contentHtml = `
+        <p>Xin chào <strong>${safeName}</strong>,</p>
+        <p><strong>${safeCreator}</strong> vừa khởi tạo và kích hoạt tài khoản <strong>${escapeHtml(roleLabel)}</strong> cho bạn trên hệ thống <strong>Thư viện Thông minh Athenaeum</strong>. Bạn có thể đăng nhập và sử dụng ngay từ bây giờ.</p>
+
+        <div class="card" style="border: 2px solid #059669; background: #ecfdf5;">
+            <p style="margin: 0 0 8px; font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase;">Thông Tin Tài Khoản Đăng Nhập</p>
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                <tr>
+                    <td style="padding: 4px 0; color: #475569; width: 140px;">Vai trò:</td>
+                    <td style="padding: 4px 0; font-weight: 700; color: #065f46;">${escapeHtml(roleLabel)}</td>
+                </tr>
+                ${safeCard ? `
+                <tr>
+                    <td style="padding: 4px 0; color: #475569;">Mã định danh / Thẻ:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 700; color: #065f46;">${safeCard}</td>
+                </tr>` : ''}
+                ${expiryLabel ? `
+                <tr>
+                    <td style="padding: 4px 0; color: #475569;">Hiệu lực thẻ:</td>
+                    <td style="padding: 4px 0; color: #047857;">Đến hết ngày <strong>${expiryLabel}</strong></td>
+                </tr>` : ''}
+                <tr>
+                    <td style="padding: 4px 0; color: #475569;">Email đăng nhập:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 700; color: #0f172a;">${safeEmail}</td>
+                </tr>
+                ${safePassword ? `
+                <tr>
+                    <td style="padding: 4px 0; color: #475569;">Mật khẩu ban đầu:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 700; color: #b91c1c;">${safePassword}</td>
+                </tr>` : ''}
+            </table>
+        </div>
+
+        <p style="font-size: 12px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px;">
+            🔒 <strong>Khuyến nghị bảo mật:</strong> Vui lòng đăng nhập và vào mục <strong>Hồ sơ cá nhân → Đổi mật khẩu</strong> để thay đổi mật khẩu mặc định ngay trong lần đăng nhập đầu tiên.
+        </p>
+    `;
+
+    return sendEmail({
+        to,
+        userId,
+        subject,
+        html: createEmailTemplate({
+            headerBadge: `Cấp Tài Khoản ${roleLabel}`,
+            subtitle: 'Tài khoản đã được kích hoạt và sẵn sàng sử dụng',
+            contentHtml,
+            actionButtonText: 'Đăng Nhập Hệ Thống Ngay',
+            actionButtonUrl: loginUrl
+        }),
+        templateType: 'account_created',
+        eventType: 'account_created',
+        text: `Xin chào ${fullName}, bạn đã được cấp tài khoản ${roleLabel} tại Athenaeum (${cardNumber || ''}). Email: ${to}${tempPassword ? ` | Mật khẩu ban đầu: ${tempPassword}` : ''}. Đăng nhập tại: ${loginUrl} (vui lòng đổi mật khẩu sau khi đăng nhập).`
+    });
+}
+
 module.exports = {
     sendEmail,
     sendDueReminderEmail,
@@ -1368,6 +1480,7 @@ module.exports = {
     sendAccountApprovedEmail,
     sendAccountUnlockedEmail,
     sendAccountLockedEmail,
+    sendAccountCreatedEmail,
     sendSuspensionNoticeEmail,
     sendReservationReadyEmail,
     sendPasswordResetEmail,

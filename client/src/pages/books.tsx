@@ -3992,32 +3992,32 @@ export default function BooksPage() {
                   )}
 
                   {/* Location Information & Mini Map */}
-                  <div className="bg-muted/40 border border-border/70 rounded-xl p-3 text-xs space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-foreground flex items-center gap-1.5">
-                        📍 Vị trí lưu kho trong thư viện:
+                  <div className="bg-muted/40 border border-border/70 rounded-xl p-3 text-xs space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground flex items-center gap-1.5 shrink-0">
+                        📍 Vị trí lưu kho:
                       </span>
-                      <Badge variant="outline" className="font-mono text-xs font-bold bg-background text-foreground border-border">
+                      <Badge variant="outline" className="font-mono text-xs font-bold bg-background text-foreground border-border whitespace-nowrap">
                         {selectedBookForDetail.location || "Phòng 01 - Kệ 01 - Ngăn 01"}
                       </Badge>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
                       Độc giả đến đúng phòng, kệ và ngăn ghi trên để lấy sách mang ra quầy làm thủ tục mượn.
                     </p>
-                    <div className="flex items-center gap-2">
+                    <div className="space-y-2 pt-0.5">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => handleOpenMiniMap(selectedBookForDetail)}
-                        className="flex-1 gap-1.5 text-xs border-primary/30 text-primary hover:bg-primary/10 h-8 font-semibold"
+                        className="w-full gap-1.5 text-xs border-primary/30 text-primary hover:bg-primary/10 h-8 font-semibold"
                       >
-                        <Compass className="h-4 w-4 text-primary" />
-                        <span>Mở Sơ Đồ Mini Map Chỉ Đường Đến Kệ</span>
+                        <Compass className="h-4 w-4 text-primary shrink-0" />
+                        <span>Mở sơ đồ Mini Map chỉ đường đến kệ</span>
                       </Button>
 
                       {canOperateWarehouse && (
-                        <>
+                        <div className="grid grid-cols-2 gap-2">
                           <Button
                             type="button"
                             variant="outline"
@@ -4026,10 +4026,11 @@ export default function BooksPage() {
                               setDetailDialogOpen(false);
                               handleOpenEditBook(selectedBookForDetail);
                             }}
-                            className="text-xs h-8 gap-1 border-border hover:bg-muted font-medium"
+                            className="w-full text-xs h-8 gap-1.5 border-border hover:bg-muted font-medium"
                             title="Sửa thông tin đầu sách (tên, tác giả, mô tả, ISBN)"
                           >
-                            <Edit className="h-3.5 w-3.5" /> Sửa thông tin
+                            <Edit className="h-3.5 w-3.5 shrink-0" />
+                            <span>Sửa thông tin</span>
                           </Button>
                           <Button
                             type="button"
@@ -4039,12 +4040,13 @@ export default function BooksPage() {
                               setDetailDialogOpen(false);
                               handleOpenRelocate(selectedBookForDetail);
                             }}
-                            className="text-xs h-8 gap-1 border-border hover:bg-muted font-medium"
+                            className="w-full text-xs h-8 gap-1.5 border-border hover:bg-muted font-medium"
                             title="Đổi phòng, kệ lưu kho"
                           >
-                            <ArrowRightLeft className="h-3.5 w-3.5" /> Đổi vị trí
+                            <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
+                            <span>Đổi vị trí</span>
                           </Button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -4218,9 +4220,11 @@ export default function BooksPage() {
                     </div>
                     <div className="text-[11px] text-muted-foreground leading-tight space-y-1">
                       <p className="font-semibold text-indigo-700 dark:text-indigo-300">
-                        Độc giả: {user?.name || "Bạn"}
+                        Độc giả: {myActiveDraft?.reader_name || user?.fullName || user?.full_name || user?.name || "Độc giả"}
                       </p>
-                      <p className="font-mono text-[10px]">Thẻ: {user?.card_number || "LIB-RD-000000"}</p>
+                      <p className="font-mono text-[10px]">
+                        Thẻ: {myActiveDraft?.card_number || user?.card_number || user?.cardNumber || "LIB-RD-000000"}
+                      </p>
                     </div>
                   </div>
 

@@ -15,7 +15,7 @@ interface User {
 
 export interface AccountStatusNotice {
   id?: number;
-  kind: "approved" | "unlocked";
+  kind: "approved" | "unlocked" | "change_password";
   title: string;
   message: string;
   cardNumber?: string | null;
@@ -57,6 +57,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     setLoading(false);
+
+    // Đồng bộ phiên đăng nhập / đăng xuất giữa các tab trên cùng trình duyệt
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key !== "token" && event.key !== "user" && event.key !== null) {
+        return;
+      }
+
+      const latestToken = localStorage.getItem("token");
+      const latestUserRaw = localStorage.getItem("user");
+
+      if (!latestToken || !latestUserRaw) {
+        setToken(null);
+        setUser(null);
+        setAccountNotice(null);
+        document.documentElement.removeAttribute("data-actor");
+        document.body.removeAttribute("data-actor");
+        return;
+      }
+
+      try {
+        const latestUser = JSON.parse(latestUserRaw);
+        setToken(latestToken);
+        setUser(latestUser);
+      } catch {
+        setToken(null);
+        setUser(null);
+        setAccountNotice(null);
+        document.documentElement.removeAttribute("data-actor");
+        document.body.removeAttribute("data-actor");
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, []);
 
   const login = (newToken: string, newUser: User, notice: AccountStatusNotice | null = null) => {
@@ -89,6 +125,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("accountNotice");
+    document.documentElement.removeAttribute("data-actor");
+    document.body.removeAttribute("data-actor");
   };
 
   return (

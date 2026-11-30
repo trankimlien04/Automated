@@ -24,7 +24,9 @@ import {
   Clock,
   Save,
   Check,
-  ArrowRight
+  ArrowRight,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { QRCodeCanvas } from "qrcode.react";
@@ -46,32 +48,100 @@ interface UserProfile {
   created_at: string;
 }
 
-const ROLE_INFO: Record<string, { label: string; badgeCls: string; cardGradient: string; icon: any; title: string }> = {
+interface RoleMetaConfig {
+  label: string;
+  badgeCls: string;
+  cardGradient: string;
+  cardBorder: string;
+  cardShadow: string;
+  accentGlow: string;
+  chipGradient: string;
+  chipLine: string;
+  iconBg: string;
+  iconBorder: string;
+  iconColor: string;
+  statusBadge: string;
+  tag: string;
+  tagBg: string;
+  tagColor: string;
+  icon: any;
+  title: string;
+}
+
+const ROLE_INFO: Record<string, RoleMetaConfig> = {
   owner: {
     label: "Chủ thư viện / Giám đốc",
-    badgeCls: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    cardGradient: "from-amber-600 via-amber-800 to-slate-900 text-white shadow-amber-500/10",
+    badgeCls: "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30",
+    cardGradient: "from-rose-900 via-rose-950 to-slate-950 text-white",
+    cardBorder: "border-amber-400/45",
+    cardShadow: "shadow-rose-950/35",
+    accentGlow: "bg-amber-400/20",
+    chipGradient: "from-amber-100 via-yellow-300 to-amber-500 border-amber-300",
+    chipLine: "bg-amber-900/40",
+    iconBg: "bg-amber-500/25",
+    iconBorder: "border-amber-300/40",
+    iconColor: "text-amber-200",
+    statusBadge: "bg-amber-500/20 text-amber-200 border-amber-400/50",
+    tag: "DIRECTOR",
+    tagBg: "bg-amber-400/25 border border-amber-300/40",
+    tagColor: "text-amber-200",
     icon: Crown,
     title: "Thẻ Ban Lãnh Đạo & Giám Sát Tối Cao"
   },
   admin: {
     label: "Quản trị viên (Admin)",
-    badgeCls: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30",
-    cardGradient: "from-indigo-600 via-indigo-900 to-slate-900 text-white shadow-indigo-500/10",
+    badgeCls: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30",
+    cardGradient: "from-indigo-600 via-indigo-900 to-slate-950 text-white",
+    cardBorder: "border-indigo-400/35",
+    cardShadow: "shadow-indigo-600/25",
+    accentGlow: "bg-indigo-400/25",
+    chipGradient: "from-sky-200 via-indigo-200 to-indigo-400 border-indigo-300",
+    chipLine: "bg-indigo-800/40",
+    iconBg: "bg-indigo-500/25",
+    iconBorder: "border-indigo-300/40",
+    iconColor: "text-indigo-200",
+    statusBadge: "bg-indigo-500/20 text-indigo-100 border-indigo-400/40",
+    tag: "SYS ADMIN",
+    tagBg: "bg-indigo-400/25 border border-indigo-300/30",
+    tagColor: "text-indigo-200",
     icon: Shield,
     title: "Thẻ Quản Trị Hệ Thống Toàn Quyền"
   },
   librarian: {
     label: "Thủ thư chuyên trách",
-    badgeCls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-    cardGradient: "from-emerald-600 via-teal-900 to-slate-900 text-white shadow-emerald-500/10",
+    badgeCls: "bg-teal-500/15 text-teal-700 dark:text-teal-400 border-teal-500/30",
+    cardGradient: "from-teal-600 via-teal-850 to-slate-950 text-white",
+    cardBorder: "border-teal-400/35",
+    cardShadow: "shadow-teal-600/25",
+    accentGlow: "bg-teal-400/25",
+    chipGradient: "from-teal-100 via-emerald-200 to-teal-400 border-teal-300",
+    chipLine: "bg-teal-800/40",
+    iconBg: "bg-teal-500/25",
+    iconBorder: "border-teal-300/40",
+    iconColor: "text-teal-200",
+    statusBadge: "bg-teal-500/20 text-teal-100 border-teal-400/40",
+    tag: "LIBRARIAN",
+    tagBg: "bg-teal-400/25 border border-teal-300/30",
+    tagColor: "text-teal-200",
     icon: BookOpen,
     title: "Thẻ Công Vụ Nghiệp Vụ Thủ Thư"
   },
   reader: {
     label: "Độc giả thành viên",
-    badgeCls: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30",
-    cardGradient: "from-blue-600 via-indigo-800 to-slate-900 text-white shadow-blue-500/10",
+    badgeCls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+    cardGradient: "from-amber-600 via-amber-700 to-amber-950 text-white",
+    cardBorder: "border-amber-400/35",
+    cardShadow: "shadow-amber-600/25",
+    accentGlow: "bg-amber-400/25",
+    chipGradient: "from-amber-100 via-yellow-200 to-amber-400 border-amber-300",
+    chipLine: "bg-amber-800/40",
+    iconBg: "bg-amber-500/25",
+    iconBorder: "border-amber-300/40",
+    iconColor: "text-amber-200",
+    statusBadge: "bg-amber-500/20 text-amber-100 border-amber-400/40",
+    tag: "MEMBER",
+    tagBg: "bg-amber-400/25 border border-amber-300/30",
+    tagColor: "text-amber-200",
     icon: CreditCard,
     title: "Thẻ Thư Viện Điện Tử Thông Minh"
   },
@@ -93,6 +163,9 @@ export default function ProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
   const fetchProfile = async () => {
@@ -213,23 +286,31 @@ export default function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-12 items-stretch">
         {/* Left: Smart Digital ID Card */}
         <div className="lg:col-span-6 flex">
-          <div className={`w-full rounded-2xl bg-gradient-to-br ${roleMeta.cardGradient} p-6 md:p-8 shadow-xl relative overflow-hidden flex flex-col justify-between border border-white/15 backdrop-blur-md`}>
+          <div className={`w-full rounded-2xl bg-gradient-to-br ${roleMeta.cardGradient} p-6 md:p-8 shadow-xl ${roleMeta.cardShadow} relative overflow-hidden flex flex-col justify-between border ${roleMeta.cardBorder} backdrop-blur-md transition-all duration-300 hover:scale-[1.01]`}>
             {/* Background Holographic Shapes */}
-            <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-            <div className="absolute -left-16 -bottom-16 w-56 h-56 rounded-full bg-black/20 blur-2xl pointer-events-none" />
+            <div className={`absolute -right-16 -top-16 w-56 h-56 rounded-full ${roleMeta.accentGlow} blur-2xl pointer-events-none`} />
+            <div className="absolute -left-16 -bottom-16 w-56 h-56 rounded-full bg-black/30 blur-2xl pointer-events-none" />
+
+            {/* Subtle 2D Shimmer Light Reflection */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-transparent opacity-50 animate-shimmer" />
 
             {/* Card Header */}
             <div className="relative z-10 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-inner">
-                  <RoleIcon className="h-5 w-5 text-white" />
+                <div className={`h-10 w-10 rounded-xl ${roleMeta.iconBg} backdrop-blur-md flex items-center justify-center border ${roleMeta.iconBorder} shadow-inner`}>
+                  <RoleIcon className={`h-5 w-5 ${roleMeta.iconColor}`} />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-lg tracking-wider text-white">ATHENAEUM</h3>
-                  <p className="text-[10px] tracking-widest uppercase text-white/75">{roleMeta.title}</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display font-bold text-lg tracking-wider text-white">ATHENAEUM</h3>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${roleMeta.tagBg} ${roleMeta.tagColor} tracking-wider`}>
+                      {roleMeta.tag}
+                    </span>
+                  </div>
+                  <p className="text-[10px] tracking-widest uppercase text-white/80">{roleMeta.title}</p>
                 </div>
               </div>
-              <Badge variant="outline" className="bg-white/15 text-white border-white/30 text-[11px] font-medium backdrop-blur-md">
+              <Badge variant="outline" className={`${roleMeta.statusBadge} text-[11px] font-medium backdrop-blur-md`}>
                 {profile.status === "active" ? "ĐANG HOẠT ĐỘNG" : profile.status.toUpperCase()}
               </Badge>
             </div>
@@ -237,10 +318,10 @@ export default function ProfilePage() {
             {/* Card Chip & QR Code Section */}
             <div className="relative z-10 my-6 flex items-center justify-between gap-4">
               <div className="flex flex-col gap-2">
-                {/* Chip Mockup */}
-                <div className="w-12 h-9 rounded-md bg-gradient-to-br from-amber-200 to-amber-400 border border-amber-300 shadow-sm flex items-center justify-center overflow-hidden">
-                  <div className="w-full h-[1px] bg-amber-600/40 my-1" />
-                  <div className="w-[1px] h-full bg-amber-600/40 mx-1" />
+                {/* Chip Mockup with Actor Signature Color */}
+                <div className={`w-12 h-9 rounded-md bg-gradient-to-br ${roleMeta.chipGradient} border shadow-xs flex items-center justify-center overflow-hidden`}>
+                  <div className={`w-full h-[1px] ${roleMeta.chipLine} my-1`} />
+                  <div className={`w-[1px] h-full ${roleMeta.chipLine} mx-1`} />
                 </div>
                 <span className="font-mono text-xl md:text-2xl font-bold tracking-widest text-white drop-shadow-md">
                   {profile.card_number || `LIB-${profile.role.slice(0, 2).toUpperCase()}-${String(profile.id).padStart(6, '0')}`}
@@ -248,7 +329,7 @@ export default function ProfilePage() {
               </div>
 
               {/* QR Code Container */}
-              <div className="p-2 rounded-xl bg-white text-slate-900 shadow-lg shrink-0 flex flex-col items-center">
+              <div className="p-2 rounded-xl bg-white text-slate-900 shadow-lg shrink-0 flex flex-col items-center border border-white/20">
                 <QRCodeCanvas 
                   value={profile.card_number || `LIB-${profile.role.slice(0, 2).toUpperCase()}-${String(profile.id).padStart(6, '0')}`}
                   size={76}
@@ -361,7 +442,7 @@ export default function ProfilePage() {
               <>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Giao dịch đã xử lý</p>
-                  <p className="text-2xl font-bold text-emerald-600 mt-1">{stats.totalProcessedTransactions || 0} <span className="text-xs font-normal text-muted-foreground">lượt</span></p>
+                  <p className="text-2xl font-bold text-teal-600 dark:text-teal-400 mt-1">{stats.totalProcessedTransactions || 0} <span className="text-xs font-normal text-muted-foreground">lượt</span></p>
                 </Card>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Xử lý hôm nay</p>
@@ -373,7 +454,7 @@ export default function ProfilePage() {
               <>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Tổng tài khoản hệ thống</p>
-                  <p className="text-2xl font-bold text-indigo-600 mt-1">{stats.totalUsersInSystem || 0} <span className="text-xs font-normal text-muted-foreground">user</span></p>
+                  <p className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">{stats.totalUsersInSystem || 0} <span className="text-xs font-normal text-muted-foreground">user</span></p>
                 </Card>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Đề xuất quy chế đã gửi</p>
@@ -385,11 +466,11 @@ export default function ProfilePage() {
               <>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Quy chế đã phê duyệt</p>
-                  <p className="text-2xl font-bold text-amber-600 mt-1">{stats.proposalsReviewed || 0} <span className="text-xs font-normal text-muted-foreground">quyết định</span></p>
+                  <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{stats.proposalsReviewed || 0} <span className="text-xs font-normal text-muted-foreground">quyết định</span></p>
                 </Card>
                 <Card className="p-3.5">
                   <p className="text-[11px] text-muted-foreground">Đang chờ bạn duyệt</p>
-                  <p className="text-2xl font-bold text-warning mt-1">{stats.proposalsPendingReview || 0} <span className="text-xs font-normal text-muted-foreground">yêu cầu</span></p>
+                  <p className="text-2xl font-bold text-amber-500 dark:text-amber-400 mt-1">{stats.proposalsPendingReview || 0} <span className="text-xs font-normal text-muted-foreground">yêu cầu</span></p>
                 </Card>
               </>
             )}
@@ -483,35 +564,68 @@ export default function ProfilePage() {
               <CardContent className="space-y-4 max-w-2xl text-xs">
                 <div className="space-y-1.5">
                   <Label className="text-xs">Mật khẩu hiện tại (*)</Label>
-                  <Input 
-                    type="password"
-                    value={currentPassword} 
-                    onChange={(e) => setCurrentPassword(e.target.value)} 
-                    placeholder="Nhập mật khẩu bạn đang sử dụng"
-                    required
-                  />
+                  <div className="relative">
+                    <Input 
+                      type={showCurrentPassword ? "text" : "password"}
+                      value={currentPassword} 
+                      onChange={(e) => setCurrentPassword(e.target.value)} 
+                      placeholder="Nhập mật khẩu bạn đang sử dụng"
+                      className="pr-10"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-label={showCurrentPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    >
+                      {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label className="text-xs">Mật khẩu mới (*)</Label>
-                  <Input 
-                    type="password"
-                    value={newPassword} 
-                    onChange={(e) => setNewPassword(e.target.value)} 
-                    placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
-                    required
-                  />
+                  <div className="relative">
+                    <Input 
+                      type={showNewPassword ? "text" : "password"}
+                      value={newPassword} 
+                      onChange={(e) => setNewPassword(e.target.value)} 
+                      placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
+                      className="pr-10"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label className="text-xs">Xác nhận mật khẩu mới (*)</Label>
-                  <Input 
-                    type="password"
-                    value={confirmPassword} 
-                    onChange={(e) => setConfirmPassword(e.target.value)} 
-                    placeholder="Nhập lại mật khẩu mới"
-                    required
-                  />
+                  <div className="relative">
+                    <Input 
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={confirmPassword} 
+                      onChange={(e) => setConfirmPassword(e.target.value)} 
+                      placeholder="Nhập lại mật khẩu mới"
+                      className="pr-10"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-label={showConfirmPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <Button type="submit" disabled={savingPassword} className="gap-2 mt-2">

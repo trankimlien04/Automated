@@ -9,9 +9,9 @@ test('Point 2 - fileStorage correctly decodes base64, persists to disk, and dele
     // 1x1 transparent PNG in base64
     const sampleBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-    const savedPath = await saveBase64ToDisk(sampleBase64, 'test_covers', 'test_book');
+    const savedPath = await saveBase64ToDisk(sampleBase64, 'covers', 'test_book');
     assert.ok(savedPath, 'Should return saved path');
-    assert.match(savedPath, /^\/uploads\/test_covers\/test_book_.*\.png$/, 'Path matches expected relative structure');
+    assert.match(savedPath, /^\/uploads\/covers\/test_book_.*\.png$/, 'Path matches expected relative structure');
 
     // Check disk file existence
     const absolutePath = path.join(__dirname, '..', savedPath);

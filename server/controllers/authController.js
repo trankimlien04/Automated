@@ -7,12 +7,19 @@ const { sendPasswordResetEmail } = require('../services/emailService');
 const { validateEmail, validatePhone } = require('../utils/validators');
 const { getJwtSecret } = require('../middlewares/authMiddleware');
 
+// Theo dõi số lần nhập sai OTP quên mật khẩu theo email (chống brute-force)
+const otpFailedAttemptsMap = new Map();
+const MAX_OTP_FAILED_ATTEMPTS = 5;
+
 exports.register = async (req, res) => {
     const { fullName, email, password, phone } = req.body;
 
     try {
         if (!fullName || !email || !password) {
             return res.status(400).json({ message: 'Vui lòng cung cấp đầy đủ tên, email và mật khẩu' });
+        }
+        if (String(password).length < 6) {
+            return res.status(400).json({ message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
         }
 
         const emailCheck = validateEmail(email);
@@ -112,11 +119,14 @@ exports.login = async (req, res) => {
                 `SELECT id, title, message, created_at
                  FROM notifications
                  WHERE user_id = ? AND is_read = 0
-                   AND title IN (
-                     'Thẻ thư viện đã được kích hoạt',
-                     'Tài khoản đã được kích hoạt',
-                     '🔓 Thẻ thư viện đã được mở khóa',
-                     '🔓 Tài khoản đã được mở khóa'
+                   AND (
+                     title IN (
+                       'Thẻ thư viện đã được kích hoạt',
+                       'Tài khoản đã được kích hoạt',
+                       '🔓 Thẻ thư viện đã được mở khóa',
+                       '🔓 Tài khoản đã được mở khóa'
+                     )
+                     OR title LIKE '🎉 Chào mừng! Tài khoản % đã được kích hoạt'
                    )
                  ORDER BY created_at DESC, id DESC
                  LIMIT 1`,
@@ -124,9 +134,16 @@ exports.login = async (req, res) => {
             );
             if (Array.isArray(noticeRows) && noticeRows.length > 0) {
                 const row = noticeRows[0];
+                const titleLower = String(row.title || '').toLowerCase();
+                let kind = 'approved';
+                if (titleLower.includes('mở khóa')) {
+                    kind = 'unlocked';
+                } else if (titleLower.includes('chào mừng! tài khoản')) {
+                    kind = 'change_password';
+                }
                 accountNotice = {
                     id: row.id,
-                    kind: String(row.title || '').toLowerCase().includes('mở khóa') ? 'unlocked' : 'approved',
+                    kind,
                     title: row.title,
                     message: row.message,
                     cardNumber: user.card_number || null,
@@ -185,14 +202,17 @@ exports.forgotPassword = async (req, res) => {
         }
 
         const user = users[0];
-        if (user.status === 'locked') {
-            return res.status(403).json({ message: 'Tài khoản đang bị tạm khóa. Vui lòng liên hệ Quầy Thủ thư để được hỗ trợ mở khóa.' });
+        if (user.status !== 'active') {
+            return res.status(403).json({ message: 'Tài khoản đang bị tạm khóa hoặc chưa được kích hoạt. Vui lòng liên hệ Quầy Thủ thư để được hỗ trợ.' });
         }
 
-        // Tạo mã OTP 6 số và mã hex bảo mật
-        const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+        // Tạo mã OTP 6 số an toàn bằng crypto.randomInt và mã hex bảo mật
+        const resetCode = String(crypto.randomInt(100000, 1000000));
         const resetToken = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 phút
+
+        // Reset bộ đếm sai OTP khi cấp mã mới
+        otpFailedAttemptsMap.delete(cleanEmail.toLowerCase());
 
         // Hủy các mã reset chưa dùng trước đó
         await db.execute('UPDATE password_reset_tokens SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
@@ -246,6 +266,17 @@ exports.resetPassword = async (req, res) => {
         }
 
         const user = users[0];
+        if (user.status !== 'active') {
+            return res.status(403).json({ message: 'Tài khoản đang bị khóa hoặc chưa kích hoạt, không thể đặt lại mật khẩu.' });
+        }
+
+        const attemptKey = cleanEmail.toLowerCase();
+        const failedCount = otpFailedAttemptsMap.get(attemptKey) || 0;
+        if (failedCount >= MAX_OTP_FAILED_ATTEMPTS) {
+            return res.status(429).json({
+                message: 'Bạn đã nhập sai mã OTP quá 5 lần. Mã hiện tại đã bị vô hiệu hóa — vui lòng yêu cầu gửi mã OTP mới!'
+            });
+        }
 
         // Tìm token hợp lệ chưa dùng và còn hạn
         const [tokens] = await db.execute(
@@ -256,8 +287,20 @@ exports.resetPassword = async (req, res) => {
         );
 
         if (tokens.length === 0) {
-            return res.status(400).json({ message: 'Mã xác thực không hợp lệ hoặc đã hết hạn (15 phút). Vui lòng yêu cầu mã mới.' });
+            const nextFailed = failedCount + 1;
+            otpFailedAttemptsMap.set(attemptKey, nextFailed);
+            if (nextFailed >= MAX_OTP_FAILED_ATTEMPTS) {
+                await db.execute('UPDATE password_reset_tokens SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
+                return res.status(429).json({
+                    message: 'Bạn đã nhập sai mã OTP quá 5 lần. Mã hiện tại đã bị hủy — vui lòng yêu cầu gửi mã OTP mới!'
+                });
+            }
+            return res.status(400).json({
+                message: `Mã xác thực không hợp lệ hoặc đã hết hạn (còn ${MAX_OTP_FAILED_ATTEMPTS - nextFailed} lần thử).`
+            });
         }
+
+        otpFailedAttemptsMap.delete(attemptKey);
 
         const tokenId = tokens[0].id;
         const hashedPassword = await bcrypt.hash(newPassword, 10);

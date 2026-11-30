@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Star, MessageSquare, Trash2, Send, CheckCircle2, User } from "lucide-react";
+import { Star, MessageSquare, Trash2, Send, CheckCircle2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -47,6 +47,8 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [hasReviewed, setHasReviewed] = useState(false);
+  const [canReview, setCanReview] = useState(false);
+  const isReaderRole = user?.role === "reader";
 
   const fetchReviews = async () => {
     setLoading(true);
@@ -59,6 +61,7 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
         const total = parseInt(res.data.total_reviews) || reviewList.length;
         setAvgRating(avg);
         setTotalReviews(total);
+        setCanReview(Boolean(res.data.can_review));
 
         // Check if current user already reviewed
         if (user) {
@@ -185,68 +188,82 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
         )}
       </div>
 
-      {/* 2. FORM ĐÁNH GIÁ CỦA BẠN (DÀNH CHO ĐỘC GIẢ ĐÃ ĐĂNG NHẬP) */}
-      <div className="p-4 rounded-xl border bg-card shadow-2xs space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
-            <MessageSquare className="h-4 w-4 text-primary" />
-            {hasReviewed ? "Chỉnh sửa đánh giá của bạn:" : "Đánh giá của bạn về cuốn sách:"}
-          </span>
-          <span className="text-[11px] font-medium text-amber-600">
-            {RATING_LABELS[hoverRating || rating]}
-          </span>
-        </div>
+      {/* 2. FORM ĐÁNH GIÁ CỦA BẠN (CHỈ DÀNH CHO ĐỘC GIẢ ĐÃ TỪNG MƯỢN CUỐN SÁCH NÀY) */}
+      {isReaderRole && (
+        canReview || hasReviewed ? (
+          <div className="p-4 rounded-xl border bg-card shadow-2xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
+                <MessageSquare className="h-4 w-4 text-primary" />
+                {hasReviewed ? "Chỉnh sửa đánh giá của bạn:" : "Đánh giá của bạn về cuốn sách:"}
+              </span>
+              <span className="text-[11px] font-medium text-amber-600">
+                {RATING_LABELS[hoverRating || rating]}
+              </span>
+            </div>
 
-        {/* Interactive Star Picker */}
-        <div className="flex items-center gap-2 py-1">
-          <span className="text-xs text-muted-foreground">Chọn số sao:</span>
-          <div className="flex items-center gap-1">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                onMouseEnter={() => setHoverRating(star)}
-                onMouseLeave={() => setHoverRating(0)}
-                onClick={() => setRating(star)}
-                className="p-1 rounded-md transition-transform hover:scale-125 focus:outline-hidden cursor-pointer"
-                title={RATING_LABELS[star]}
+            {/* Interactive Star Picker */}
+            <div className="flex items-center gap-2 py-1">
+              <span className="text-xs text-muted-foreground">Chọn số sao:</span>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onMouseEnter={() => setHoverRating(star)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    onClick={() => setRating(star)}
+                    className="p-1 rounded-md transition-transform hover:scale-125 focus:outline-hidden cursor-pointer"
+                    title={RATING_LABELS[star]}
+                  >
+                    <Star
+                      className={`h-6 w-6 transition-colors ${
+                        star <= (hoverRating || rating)
+                          ? "fill-amber-400 text-amber-400 drop-shadow-xs"
+                          : "text-muted-foreground/30 hover:text-amber-300"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Comment textarea */}
+            <Textarea
+              placeholder="Viết nhận xét hoặc chia sẻ cảm nghĩ của bạn về nội dung cuốn sách này (tùy chọn)..."
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              rows={2}
+              className="text-xs resize-none"
+            />
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] text-muted-foreground">
+                Đánh giá của bạn sẽ giúp hệ thống AI gợi ý sách chính xác hơn cho bạn và cộng đồng!
+              </span>
+              <Button
+                size="sm"
+                onClick={handleSubmitReview}
+                disabled={submitting}
+                className="text-xs gap-1.5 font-semibold bg-primary text-primary-foreground h-8 shadow-xs"
               >
-                <Star
-                  className={`h-6 w-6 transition-colors ${
-                    star <= (hoverRating || rating)
-                      ? "fill-amber-400 text-amber-400 drop-shadow-xs"
-                      : "text-muted-foreground/30 hover:text-amber-300"
-                  }`}
-                />
-              </button>
-            ))}
+                <Send className="h-3.5 w-3.5" />
+                {submitting ? "Đang gửi..." : hasReviewed ? "Cập nhật đánh giá" : "Gửi đánh giá"}
+              </Button>
+            </div>
           </div>
-        </div>
-
-        {/* Comment textarea */}
-        <Textarea
-          placeholder="Viết nhận xét hoặc chia sẻ cảm nghĩ của bạn về nội dung cuốn sách này (tùy chọn)..."
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          rows={2}
-          className="text-xs resize-none"
-        />
-
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-[10px] text-muted-foreground">
-            Đánh giá của bạn sẽ giúp hệ thống AI gợi ý sách chính xác hơn cho bạn và cộng đồng!
-          </span>
-          <Button
-            size="sm"
-            onClick={handleSubmitReview}
-            disabled={submitting}
-            className="text-xs gap-1.5 font-semibold bg-primary text-primary-foreground h-8 shadow-xs"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {submitting ? "Đang gửi..." : hasReviewed ? "Cập nhật đánh giá" : "Gửi đánh giá"}
-          </Button>
-        </div>
-      </div>
+        ) : !loading ? (
+          <div className="p-3.5 rounded-xl border border-dashed border-amber-500/40 bg-amber-50/50 dark:bg-amber-950/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Chỉ độc giả đã từng mượn sách mới được đánh giá</p>
+              <p className="text-[11px] opacity-85 mt-0.5">
+                Bạn cần mượn cuốn <strong>“{bookTitle}”</strong> tại thư viện để có thể chấm sao và chia sẻ nhận xét khách quan nhất.
+              </p>
+            </div>
+          </div>
+        ) : null
+      )}
 
       {/* 3. DANH SÁCH NHẬN XÉT CỦA CỘNG ĐỒNG */}
       <div className="space-y-2.5">
@@ -266,7 +283,7 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
           <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
             {reviews.map((rev) => {
               const isOwner = user?.id === rev.user_id;
-              const canDelete = isOwner || user?.role === "admin" || user?.role === "librarian";
+              const canDelete = isOwner || user?.role === "admin" || user?.role === "librarian" || user?.role === "owner";
 
               return (
                 <div key={rev.id} className="p-3 rounded-xl border bg-background text-xs space-y-1.5 shadow-2xs">

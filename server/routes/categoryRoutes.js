@@ -5,8 +5,8 @@ const { authenticateToken, requireRole } = require('../middlewares/authMiddlewar
 
 router.get('/', categoryController.getAllCategories);
 router.get('/:id', categoryController.getCategoryById);
-router.post('/', authenticateToken, requireRole(['admin', 'librarian']), categoryController.createCategory);
-router.put('/:id', authenticateToken, requireRole(['admin', 'librarian']), categoryController.updateCategory);
-router.delete('/:id', authenticateToken, requireRole(['admin', 'librarian']), categoryController.deleteCategory);
+router.post('/', authenticateToken, requireRole(['librarian']), categoryController.createCategory);
+router.put('/:id', authenticateToken, requireRole(['librarian']), categoryController.updateCategory);
+router.delete('/:id', authenticateToken, requireRole(['librarian']), categoryController.deleteCategory);
 
 module.exports = router;

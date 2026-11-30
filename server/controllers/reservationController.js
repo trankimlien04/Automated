@@ -1,7 +1,10 @@
 const db = require('../config/db');
+const CirculationQuotaService = require('../services/circulationQuotaService');
 const { notifyUser, notifyRoles, notifyAllStaff, dispatchReservationReadyNotification } = require('../services/notificationService');
 const { computeSmartWaitPrediction } = require('../utils/waitTimePredictor');
 const { syncOverdueFines, getReaderCirculationStatus } = require('../services/fineSyncService');
+const { toLocalDateString } = require('../utils/dateUtils');
+const collaborativeEngine = require('../services/collaborativeEngine');
 
 /**
  * Helper: Tự động tạo hoặc thêm sách đặt trước (khi độc giả bấm "Đồng ý mượn")
@@ -150,6 +153,14 @@ exports.syncWaitingReservationsWithStock = syncWaitingReservationsWithStock;
 exports.createReservation = async (req, res) => {
     const { bookId } = req.body;
     const userId = req.user.id;
+    const userRole = req.user.role;
+
+    if (['admin', 'owner'].includes(userRole)) {
+        const actorLabel = userRole === 'owner' ? 'Chủ thư viện' : 'Quản trị viên IT';
+        return res.status(403).json({
+            message: `${actorLabel} chỉ giám sát/quản trị hệ thống, không thực hiện đặt trước sách.`
+        });
+    }
 
     try {
         if (!bookId) {
@@ -721,12 +732,41 @@ exports.completeReservation = async (req, res) => {
         }
         const resv = reservations[0];
 
-        if (resv.status === 'completed') {
-            return res.status(400).json({ message: 'Phiếu đặt trước này đã được giao sách hoàn tất từ trước' });
+        // 1.1. Xác minh trạng thái đặt trước được phép giao sách (chỉ 'accepted' hoặc 'ready')
+        const VALID_HANDOVER_STATUSES = ['accepted', 'ready'];
+        if (!VALID_HANDOVER_STATUSES.includes(resv.status)) {
+            if (resv.status === 'completed' || resv.status === 'fulfilled') {
+                return res.status(400).json({ message: 'Phiếu đặt trước này đã được giao sách hoàn tất từ trước' });
+            }
+            if (resv.status === 'cancelled') {
+                return res.status(400).json({ message: 'Phiếu đặt trước này đã bị hủy, không thể giao sách' });
+            }
+            if (resv.status === 'expired') {
+                return res.status(400).json({ message: 'Phiếu đặt trước này đã hết hạn, không thể giao sách' });
+            }
+            if (resv.status === 'waiting' || resv.status === 'pending') {
+                return res.status(400).json({
+                    message: `Phiếu đặt trước #${resv.id} đang ở trạng thái "${resv.status}" (đang xếp hàng chờ sách), chưa sẵn sàng để giao sách!`
+                });
+            }
+            if (resv.status === 'notified') {
+                return res.status(400).json({
+                    message: `Phiếu đặt trước #${resv.id} đang ở trạng thái "notified" (đang chờ độc giả xác nhận đồng ý mượn trên ứng dụng), chưa sẵn sàng để giao sách tại quầy!`
+                });
+            }
+            return res.status(400).json({
+                message: `Phiếu đặt trước #${resv.id} đang ở trạng thái "${resv.status}", không hợp lệ để giao sách!`
+            });
         }
-        if (resv.status === 'cancelled') {
-            return res.status(400).json({ message: 'Phiếu đặt trước này đã bị hủy, không thể giao sách' });
+
+        // 1.2. Xác minh thời hạn giữ sách chưa hết
+        if (resv.expires_at && new Date(resv.expires_at).getTime() <= Date.now()) {
+            return res.status(400).json({
+                message: `Phiếu đặt trước #${resv.id} đã hết thời hạn giữ sách (hạn cuối: ${new Date(resv.expires_at).toLocaleString('vi-VN')}), không thể giao sách!`
+            });
         }
+
+        // 1.3. Xác minh tài khoản độc giả đang hoạt động
         if (resv.user_status !== 'active') {
             return res.status(400).json({ message: `Tài khoản độc giả "${resv.reader_name}" đang bị khóa hoặc chưa kích hoạt` });
         }
@@ -805,10 +845,71 @@ exports.completeReservation = async (req, res) => {
         await connection.beginTransaction();
 
         try {
-            // Tạo phiếu mượn chính thức
+            // Khóa bi quan độc giả bằng SELECT ... FOR UPDATE (F-05 Quota Concurrency Guard)
+            await connection.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [resv.u_id]);
+
+            // Kiểm tra toàn diện điều kiện mượn phi tài chính trong transaction trực tiếp qua CirculationQuotaService (F-05-GAP1)
+            const eligibility = await CirculationQuotaService.checkBorrowEligibility(resv.u_id, 1, connection);
+            if (!eligibility.allowed) {
+                await connection.rollback();
+                return res.status(400).json({ message: eligibility.message });
+            }
+
+            // Khóa và kiểm tra lại tính hợp lệ & thời hạn của phiếu đặt trước trong transaction
+            const [currentResv] = await connection.execute(
+                'SELECT id, status, expires_at FROM reservations WHERE id = ? FOR UPDATE',
+                [resv.id]
+            );
+            if (currentResv.length === 0) {
+                await connection.rollback();
+                return res.status(404).json({ message: 'Không tìm thấy phiếu đặt trước' });
+            }
+            const curResv = currentResv[0];
+            if (!VALID_HANDOVER_STATUSES.includes(curResv.status)) {
+                await connection.rollback();
+                let errMsg = `Phiếu đặt trước #${resv.id} ở trạng thái "${curResv.status}", không hợp lệ để giao sách!`;
+                if (curResv.status === 'completed' || curResv.status === 'fulfilled') {
+                    errMsg = 'Phiếu đặt trước này đã được giao sách hoàn tất từ trước';
+                } else if (curResv.status === 'cancelled') {
+                    errMsg = 'Phiếu đặt trước này đã bị hủy, không thể giao sách';
+                } else if (curResv.status === 'expired') {
+                    errMsg = 'Phiếu đặt trước này đã hết hạn, không thể giao sách';
+                } else if (curResv.status === 'waiting' || curResv.status === 'pending') {
+                    errMsg = `Phiếu đặt trước #${resv.id} đang ở trạng thái "${curResv.status}" (đang xếp hàng), chưa sẵn sàng để giao sách!`;
+                } else if (curResv.status === 'notified') {
+                    errMsg = `Phiếu đặt trước #${resv.id} đang ở trạng thái "notified" (chờ độc giả xác nhận mượn), chưa sẵn sàng để giao sách tại quầy!`;
+                }
+                return res.status(400).json({ message: errMsg });
+            }
+            if (curResv.expires_at && new Date(curResv.expires_at).getTime() <= Date.now()) {
+                await connection.rollback();
+                return res.status(400).json({
+                    message: `Phiếu đặt trước #${resv.id} đã hết thời hạn giữ sách (hạn cuối: ${new Date(curResv.expires_at).toLocaleString('vi-VN')}), không thể giao sách!`
+                });
+            }
+
+            // Khóa và kiểm tra lại trạng thái bản sao sách trong transaction
+            const [lockedCopies] = await connection.execute(
+                'SELECT id, book_id, status FROM book_copies WHERE id = ? FOR UPDATE',
+                [selectedCopy.id]
+            );
+            if (lockedCopies.length === 0 || lockedCopies[0].status !== 'available') {
+                await connection.rollback();
+                return res.status(400).json({
+                    message: `Bản sao [${selectedCopy.qr_code}] không còn ở trạng thái sẵn sàng để giao (Trạng thái: ${lockedCopies[0]?.status || 'không tồn tại'})`
+                });
+            }
+            if (lockedCopies[0].book_id !== resv.book_real_id) {
+                await connection.rollback();
+                return res.status(400).json({
+                    message: `Mã QR bản sao [${selectedCopy.qr_code}] không thuộc đầu sách "${resv.book_title}"!`
+                });
+            }
+
+            // Tạo phiếu mượn chính thức (dùng toLocalDateString theo múi giờ thư viện, tránh lệch ngày UTC)
             await connection.execute(
                 'INSERT INTO borrow_records (user_id, book_copy_id, due_date, status, processed_by) VALUES (?, ?, ?, "borrowing", ?)',
-                [resv.u_id, selectedCopy.id, dueDate.toISOString().slice(0, 10), processedBy]
+                [resv.u_id, selectedCopy.id, toLocalDateString(dueDate), processedBy]
             );
 
             // Cập nhật bản sao sách -> borrowed
@@ -817,17 +918,39 @@ exports.completeReservation = async (req, res) => {
                 [selectedCopy.id]
             );
 
-            // Giảm số lượng bản sao sẵn có của sách
-            await connection.execute(
-                'UPDATE books SET available_copies = GREATEST(0, available_copies - 1) WHERE id = ?',
-                [resv.book_real_id]
-            );
+            // Không trừ lại books.available_copies vì suất bản sao này đã được trừ tạm giữ
+            // ngay khi chuyển lượt FIFO (status -> notified -> accepted/ready)
 
             // Cập nhật trạng thái phiếu đặt trước -> completed
             await connection.execute(
                 'UPDATE reservations SET status = "completed" WHERE id = ?',
                 [resv.id]
             );
+
+            // Đóng item phiếu mượn nháp liên kết (nếu có) để tránh cron 24h hết hạn cộng nhầm available_copies
+            const [linkedDraftItems] = await connection.execute(
+                `SELECT di.id, di.draft_id
+                 FROM borrow_draft_items di
+                 JOIN borrow_drafts d ON di.draft_id = d.id
+                 WHERE d.user_id = ? AND di.book_id = ? AND d.status = 'pending' AND di.status = 'pending'`,
+                [resv.u_id, resv.book_real_id]
+            );
+            if (linkedDraftItems.length > 0) {
+                const draftIds = [...new Set(linkedDraftItems.map((i) => i.draft_id))];
+                await connection.execute(
+                    `UPDATE borrow_draft_items SET status = 'borrowed', book_copy_id = COALESCE(book_copy_id, ?) WHERE id IN (${linkedDraftItems.map(() => '?').join(',')})`,
+                    [selectedCopy.id, ...linkedDraftItems.map((i) => i.id)]
+                );
+                for (const dId of draftIds) {
+                    const [rem] = await connection.execute(
+                        "SELECT COUNT(*) AS cnt FROM borrow_draft_items WHERE draft_id = ? AND status = 'pending'",
+                        [dId]
+                    );
+                    if (Number(rem[0]?.cnt || 0) === 0) {
+                        await connection.execute("UPDATE borrow_drafts SET status = 'approved' WHERE id = ? AND status = 'pending'", [dId]);
+                    }
+                }
+            }
 
             // Ghi nhật ký hệ thống
             await connection.execute(

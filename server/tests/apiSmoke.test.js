@@ -12,7 +12,12 @@ require.cache[dbModulePath] = {
     filename: dbModulePath,
     loaded: true,
     exports: {
-        execute: async () => [[], []],
+        execute: async (sql) => {
+            if (typeof sql === 'string' && sql.includes('SELECT status, role FROM users WHERE id = ?')) {
+                return [[{ status: 'active' }], []];
+            }
+            return [[], []];
+        },
         query: async () => [[], []],
         getConnection: async () => ({
             beginTransaction: async () => {},
@@ -275,7 +280,7 @@ test('RBAC boundaries, date utilities, and SMTP status security', async () => {
         { method: 'POST', url: '/api/authors', body: { name: 'Test' } },
         { method: 'POST', url: '/api/publishers', body: { name: 'Test' } },
         { method: 'GET', url: '/api/borrow/drop-box-items' },
-        { method: 'POST', url: '/api/borrow/exit-passes/verify', body: { code: 'EXIT-1' } },
+        { method: 'POST', url: '/api/borrow/exit-passes/clear', body: { code: 'EXIT-1' } },
         { method: 'POST', url: '/api/borrow/drafts', body: { bookIds: [1] } },
         { method: 'POST', url: '/api/borrow/borrow', body: { bookId: 1 } },
     ]) {
@@ -441,6 +446,9 @@ test('Reader registration, pending login check, and approval email dispatch flow
         }
         if (sql.includes('SELECT id, title, message, created_at') && sql.includes('FROM notifications')) {
             return [latestUnreadNotice ? [latestUnreadNotice] : [], []];
+        }
+        if (sql.includes('SELECT status, role FROM users WHERE id = ?')) {
+            return [[{ status: 'active' }], []];
         }
         if (sql.includes('SELECT id FROM users WHERE email = ?')) {
             return [[], []];
@@ -756,6 +764,9 @@ test('Option 4 workflow enforces metadata vs physical copy split, no self-approv
             activityLogs.push({ user_id: params[0], action: params[1], target_type: params[2], target_id: params[3], details: params[4], before_data: params[5], after_data: params[6], outcome: params[7] });
             return [{ insertId: activityLogs.length }, []];
         }
+        if (s.includes('SELECT status, role FROM users WHERE id = ?')) {
+            return [[{ status: 'active' }], []];
+        }
         if (s.startsWith('SELECT id FROM users WHERE role IN')) {
             return [[{ id: 4 }, { id: 1 }], []];
         }
@@ -956,6 +967,9 @@ test('Smart Book Drop validates ownership and copy status before confirming drop
 
     const runQuery = async (sql, params = []) => {
         const s = sql.replace(/\s+/g, ' ').trim();
+        if (s.includes('SELECT status, role FROM users WHERE id = ?')) {
+            return [[{ status: 'active' }], []];
+        }
         if (s.startsWith('SHOW COLUMNS FROM borrow_records LIKE')) {
             return [[{ Field: 'drop_box_proof_image' }], []];
         }

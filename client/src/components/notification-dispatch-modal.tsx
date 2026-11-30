@@ -76,7 +76,7 @@ export function NotificationDispatchModal({
 }: NotificationDispatchModalProps) {
   const { user } = useAuth();
   const canManageSmtp = user?.role === "admin" || user?.role === "owner";
-  const canInspectSmtp = user?.role === "admin" || user?.role === "librarian" || user?.role === "owner";
+  const canInspectSmtp = user?.role === "admin" || user?.role === "owner";
 
   const [dispatches, setDispatches] = useState<DispatchLogItem[]>([]);
   const [loading, setLoading] = useState(false);

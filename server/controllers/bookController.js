@@ -9,6 +9,7 @@ const {
     createWarehouseRequest,
 } = require('../services/warehouseGovernance');
 const { saveBase64ToDisk } = require('../utils/fileStorage');
+const hybridEngine = require('../services/hybridEngine');
 
 // Helper: Đảm bảo available_copies luôn nằm trong khoảng hợp lệ [0, total_copies]
 // và khớp với số bản sao thực tế đang mượn / giữ chỗ 24h / giữ ưu tiên đặt trước 48h
@@ -270,6 +271,8 @@ exports.createBook = async (req, res) => {
                 outcome: 'success',
             });
 
+            hybridEngine.invalidateAllCaches();
+
             return res.status(201).json({
                 requiresApproval: false,
                 message: `Đã thêm thông tin đầu sách «${cleanTitle}» (0 bản sao). Khi cần nhập bản sao vật lý, vui lòng gửi phiếu đề xuất kho!`,
@@ -297,7 +300,7 @@ exports.createBook = async (req, res) => {
                     isbn: cleanIsbn,
                     published_year: published_year || new Date().getFullYear(),
                     description: description || null,
-                    cover_image: cover_image || null,
+                    cover_image: storedCover || null,
                     location: bookLocation,
                     total_copies: requestedCopies,
                 },
@@ -470,6 +473,8 @@ exports.updateBook = async (req, res) => {
             afterData: after,
             outcome: 'success',
         });
+
+        hybridEngine.invalidateAllCaches();
 
         res.status(200).json({
             requiresApproval: false,
@@ -764,6 +769,31 @@ exports.scanCopyForShelfAudit = async (req, res) => {
         const copy = rows[0];
         const actualLocation = normalizeLocationString(copy.raw_location);
         const isCorrectLocation = actualLocation === targetLocation;
+        const hasStatusAnomaly = copy.copy_status !== 'available';
+
+        let auditGroup = 'correct';
+        let instruction = `✅ Đúng vị trí (${actualLocation})`;
+        if (hasStatusAnomaly) {
+            auditGroup = 'status_mismatch';
+            instruction = `⚠️ Sai lệch trạng thái kho! Bản sao [${copy.qr_code}] hiện ghi nhận "${copy.copy_status}" trong hệ thống${copy.borrower_name ? ` (độc giả: ${copy.borrower_name})` : ''}, nhưng lại xuất hiện vật lý tại [${targetLocation}]. Vui lòng mang về quầy kiểm tra/đối soát trả sách!`;
+        } else if (!isCorrectLocation) {
+            auditGroup = 'misplaced';
+            instruction = `⚠️ Sách để nhầm kệ! Cuốn này thuộc [${actualLocation}] → Cần mang từ [${targetLocation}] về đúng [${actualLocation}]`;
+        }
+
+        // Ghi nhận nhật ký kiểm kê vào activity_logs khi phát hiện bất thường (sai kệ hoặc lệch trạng thái)
+        if (auditGroup !== 'correct') {
+            await db.execute(
+                'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+                [
+                    req.user?.id || null,
+                    'SHELF_AUDIT_ANOMALY',
+                    'book_copies',
+                    copy.copy_id,
+                    `Kiểm kê kệ [${targetLocation}] phát hiện ${auditGroup}: «${copy.book_title}» (${copy.qr_code}, trạng thái DB: ${copy.copy_status}, vị trí chuẩn: ${actualLocation})`
+                ]
+            ).catch(() => {});
+        }
 
         const scannedItem = {
             copy_id: copy.copy_id,
@@ -780,10 +810,8 @@ exports.scanCopyForShelfAudit = async (req, res) => {
             scanned_timestamp: new Date().toISOString(),
             borrower_name: copy.borrower_name || null,
             borrower_card_number: copy.borrower_card_number || null,
-            audit_group: isCorrectLocation ? 'correct' : 'misplaced',
-            instruction: isCorrectLocation
-                ? `✅ Đúng vị trí (${actualLocation})`
-                : `⚠️ Sách để nhầm kệ! Cuốn này thuộc [${actualLocation}] → Cần mang từ [${targetLocation}] về đúng [${actualLocation}]`
+            audit_group: auditGroup,
+            instruction
         };
 
         res.status(200).json({

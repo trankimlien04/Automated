@@ -105,17 +105,20 @@ async function applyLateReturnSuspension(conn, userId, dueDateInput, returnDateI
  */
 async function syncOverdueFines(userId = null) {
     try {
-        // 1.1. Returned on time or early -> clean up overdue ledger row
+        // 1.1. Returned on time or early (chỉ xử lý khi đã trả thực tế / đã đối soát xong, không xóa khi mới khai báo pending_audit) -> clean up overdue ledger row
         await db.execute(`
             DELETE f FROM fines f
             JOIN borrow_records br ON f.borrow_record_id = br.id
             WHERE (f.violation_type = 'overdue' OR f.violation_type IS NULL)
               AND f.remediation_status <> 'pending_remediation'
-              AND br.status IN ('returned', 'returned_drop_box')
+              AND (
+                br.status = 'returned'
+                OR (br.status = 'returned_drop_box' AND COALESCE(br.drop_box_status, '') <> 'pending_audit')
+              )
               AND DATE(IFNULL(br.drop_box_at, br.return_date)) <= DATE(br.due_date)
         `);
 
-        // 1.2. Returned late -> mark overdue ledger row resolved (non-monetary, amount = 0)
+        // 1.2. Returned late (đã trả tại quầy hoặc đã được thủ thư kiểm kê hòm 24/7) -> mark overdue ledger row resolved (non-monetary, amount = 0)
         await db.execute(`
             UPDATE fines f
             JOIN borrow_records br ON f.borrow_record_id = br.id
@@ -128,7 +131,10 @@ async function syncOverdueFines(userId = null) {
                 f.reason = CONCAT('Đã hoàn trả sách (Trễ hạn ', GREATEST(1, DATEDIFF(DATE(IFNULL(br.drop_box_at, br.return_date)), DATE(br.due_date))), ' ngày • Hạn: ', DATE_FORMAT(br.due_date, '%e/%c/%Y'), ')')
             WHERE (f.violation_type = 'overdue' OR f.violation_type IS NULL)
               AND f.remediation_status <> 'pending_remediation'
-              AND br.status IN ('returned', 'returned_drop_box')
+              AND (
+                br.status = 'returned'
+                OR (br.status = 'returned_drop_box' AND COALESCE(br.drop_box_status, '') <> 'pending_audit')
+              )
               AND DATE(IFNULL(br.drop_box_at, br.return_date)) > DATE(br.due_date)
         `);
 
@@ -142,14 +148,17 @@ async function syncOverdueFines(userId = null) {
               AND DATE(br.due_date) >= CURDATE()
         `);
 
-        // 2. Find currently active overdue borrow records
+        // 2. Find currently active overdue borrow records (bao gồm sách quá hạn mới khai báo hòm 24/7 chờ kiểm kê)
         let query = `
             SELECT br.*, u.id as u_id, u.full_name, u.status as user_status, b.title
             FROM borrow_records br
             JOIN users u ON br.user_id = u.id
             JOIN book_copies bc ON br.book_copy_id = bc.id
             JOIN books b ON bc.book_id = b.id
-            WHERE br.status = 'borrowing' AND DATE(br.due_date) < CURDATE()
+            WHERE (
+                br.status IN ('borrowing', 'overdue')
+                OR (br.status = 'returned_drop_box' AND br.drop_box_status = 'pending_audit')
+            ) AND DATE(br.due_date) < CURDATE()
         `;
         const params = [];
         if (userId) {
@@ -208,7 +217,7 @@ async function syncOverdueFines(userId = null) {
  */
 async function getReaderCirculationStatus(userId, conn = db) {
     const [users] = await conn.execute(
-        'SELECT id, full_name, email, role, card_number, status, suspended_until FROM users WHERE id = ?',
+        'SELECT id, full_name, email, role, card_number, card_expiry, status, suspended_until FROM users WHERE id = ?',
         [userId]
     );
     if (users.length === 0) {
@@ -219,12 +228,17 @@ async function getReaderCirculationStatus(userId, conn = db) {
     const configs = await getDisciplineConfigs(conn);
 
     const [overdueRows] = await conn.execute(
-        `SELECT br.id as borrow_record_id, br.due_date, b.title, bc.qr_code,
+        `SELECT br.id as borrow_record_id, br.due_date, br.status, br.drop_box_status, b.title, bc.qr_code,
                 GREATEST(1, DATEDIFF(CURDATE(), DATE(br.due_date))) as overdue_days
          FROM borrow_records br
          JOIN book_copies bc ON br.book_copy_id = bc.id
          JOIN books b ON bc.book_id = b.id
-         WHERE br.user_id = ? AND br.status = 'borrowing' AND DATE(br.due_date) < CURDATE()
+         WHERE br.user_id = ?
+           AND (
+             br.status IN ('borrowing', 'overdue')
+             OR (br.status = 'returned_drop_box' AND br.drop_box_status = 'pending_audit')
+           )
+           AND DATE(br.due_date) < CURDATE()
          ORDER BY br.due_date ASC`,
         [userId]
     );
@@ -242,13 +256,28 @@ async function getReaderCirculationStatus(userId, conn = db) {
         [userId]
     );
 
+    // Hạn ngạch mượn (Khai báo != Đã trả sách):
+    // Giữ hạn ngạch khi sách đang mượn ('borrowing') hoặc đang chờ kiểm kê hòm trả ('pending_audit').
+    // Khi tiếp nhận thực tế ('verified_intact' hoặc 'damaged'), status = 'returned' nên tự động giải phóng.
     const [activeBorrowCountRows] = await conn.execute(
-        "SELECT COUNT(*) as count FROM borrow_records WHERE user_id = ? AND status = 'borrowing'",
+        `SELECT COUNT(*) as count FROM borrow_records 
+         WHERE user_id = ? 
+           AND (status = 'borrowing' OR (status = 'returned_drop_box' AND drop_box_status = 'pending_audit'))`,
         [userId]
     );
     const activeBorrowCount = Number(activeBorrowCountRows[0]?.count || 0);
 
     const accountLocked = user.status !== 'active';
+    let isCardExpired = false;
+    let cardExpiryFormatted = null;
+    if (user.card_expiry) {
+        const expDate = new Date(user.card_expiry);
+        if (!Number.isNaN(expDate.getTime())) {
+            cardExpiryFormatted = expDate.toLocaleDateString('vi-VN');
+            expDate.setHours(23, 59, 59, 999);
+            isCardExpired = expDate.getTime() < Date.now();
+        }
+    }
     const overdueCount = overdueRows.length;
     const isOverdue = overdueCount > 0;
 
@@ -266,29 +295,34 @@ async function getReaderCirculationStatus(userId, conn = db) {
 
     const restrictions = [];
     if (accountLocked) restrictions.push('ACCOUNT_LOCKED');
+    if (isCardExpired) restrictions.push('CARD_EXPIRED');
     if (isOverdue) restrictions.push('OVERDUE');
     if (isSuspended) restrictions.push('SUSPENDED');
     if (isPendingRemediation) restrictions.push('PENDING_REMEDIATION');
 
     const primaryStatus = accountLocked
         ? 'ACCOUNT_LOCKED'
-        : isOverdue
-            ? 'OVERDUE'
-            : isPendingRemediation
-                ? 'PENDING_REMEDIATION'
-                : isSuspended
-                    ? 'SUSPENDED'
-                    : 'ELIGIBLE';
+        : isCardExpired
+            ? 'CARD_EXPIRED'
+            : isOverdue
+                ? 'OVERDUE'
+                : isPendingRemediation
+                    ? 'PENDING_REMEDIATION'
+                    : isSuspended
+                        ? 'SUSPENDED'
+                        : 'ELIGIBLE';
 
     const eligibleToBorrow = restrictions.length === 0;
     const eligibleToReserve =
         !accountLocked &&
+        !isCardExpired &&
         !isOverdue &&
         !isPendingRemediation &&
         (!isSuspended || !configs.blockReserveWhenSuspended);
 
     const reasonsList = [];
     if (accountLocked) reasonsList.push('Thẻ độc giả đang bị khóa quản trị hoặc chưa kích hoạt');
+    if (isCardExpired) reasonsList.push(`Thẻ thư viện đã hết hạn ngày ${cardExpiryFormatted} — vui lòng liên hệ quầy thủ thư để gia hạn thẻ`);
     if (isOverdue) reasonsList.push(`Đang giữ ${overdueCount} cuốn sách quá hạn chưa trả`);
     if (isSuspended) {
         reasonsList.push(`Đang bị tạm ngưng quyền mượn đến hết ${suspendedUntilFormatted} (còn ${suspensionRemainingDays} ngày)`);
@@ -299,6 +333,7 @@ async function getReaderCirculationStatus(userId, conn = db) {
 
     const reserveReasonsList = [];
     if (accountLocked) reserveReasonsList.push('Thẻ độc giả đang bị khóa quản trị hoặc chưa kích hoạt');
+    if (isCardExpired) reserveReasonsList.push(`Thẻ thư viện đã hết hạn ngày ${cardExpiryFormatted}`);
     if (isOverdue) reserveReasonsList.push(`Đang giữ ${overdueCount} cuốn sách quá hạn chưa trả`);
     if (isPendingRemediation) reserveReasonsList.push(`Có ${pendingRemediationCount} sách hư hỏng/mất đang chờ khắc phục`);
     if (isSuspended && configs.blockReserveWhenSuspended) {
@@ -312,6 +347,9 @@ async function getReaderCirculationStatus(userId, conn = db) {
         primaryStatus,
         restrictions,
         accountLocked,
+        isCardExpired,
+        cardExpiry: user.card_expiry || null,
+        cardExpiryFormatted,
         isOverdue,
         overdueCount,
         overdueBooks: overdueRows,

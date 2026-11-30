@@ -45,6 +45,15 @@ interface AnalyticsData {
   categoryShare: Array<{ name: string; value: number }>;
   fineRevenue: Array<{ label: string; v: number }>;
   violationTrends?: Array<{ label: string; v: number }>;
+  incidentBreakdown?: {
+    pendingAudit: number;
+    investigating: number;
+    awaitingReader: number;
+    resolvedReplacement: number;
+    resolvedInternalLoss: number;
+    resolvedRepaired: number;
+    resolvedUnrepairable: number;
+  };
   summary: {
     totalBorrows: number;
     totalReturns: number;
@@ -198,17 +207,17 @@ export default function ReportsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Tabs value={period} onValueChange={handlePeriodChange}>
-              <TabsList className="grid grid-cols-4 bg-muted/80 p-1">
-                <TabsTrigger value="day" className="text-xs font-semibold">Hôm nay</TabsTrigger>
-                <TabsTrigger value="week" className="text-xs">Tuần</TabsTrigger>
-                <TabsTrigger value="month" className="text-xs">Tháng</TabsTrigger>
-                <TabsTrigger value="year" className="text-xs">Năm</TabsTrigger>
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <Tabs value={period} onValueChange={handlePeriodChange} className="w-full sm:w-auto">
+              <TabsList className="grid grid-cols-4 w-full sm:w-auto bg-muted/80 p-1">
+                <TabsTrigger value="day" className="text-[11px] sm:text-xs px-2 sm:px-3 font-semibold">Hôm nay</TabsTrigger>
+                <TabsTrigger value="week" className="text-[11px] sm:text-xs px-2 sm:px-3">Tuần</TabsTrigger>
+                <TabsTrigger value="month" className="text-[11px] sm:text-xs px-2 sm:px-3">Tháng</TabsTrigger>
+                <TabsTrigger value="year" className="text-[11px] sm:text-xs px-2 sm:px-3">Năm</TabsTrigger>
               </TabsList>
             </Tabs>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => fetchAnalytics(period)} className="gap-1.5 text-xs h-9 cursor-pointer">
                 <RefreshCw className="h-3.5 w-3.5" /> Làm mới
               </Button>
@@ -580,6 +589,64 @@ export default function ReportsPage() {
                 </ResponsiveContainer>
               </CardContent>
             </Card>
+
+            {/* Phân hệ Khắc phục Hiện vật & Sự cố Hòm trả 24/7 (100% Phi Tài Chính) */}
+            <Card className="lg:col-span-2 border">
+              <CardHeader className="pb-3">
+                <CardTitle className="font-display text-base flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-primary" /> Phân Tích Sự Cố Hòm Trả 24/7 & Khắc Phục Hiện Vật Phi Tài Chính
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Tổng hợp xử lý các hồ sơ sự cố hòm trả sách 24/7 theo quy trình thẩm định, điều tra độc lập và bồi hoàn sách vật lý.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-[11px] text-muted-foreground font-medium">Chờ Hậu Kiểm</p>
+                    <p className="text-xl font-bold font-display text-amber-600 mt-1">
+                      {data?.incidentBreakdown?.pendingAudit ?? 0}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">pending_audit</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-[11px] text-muted-foreground font-medium">Đang Điều Tra</p>
+                    <p className="text-xl font-bold font-display text-blue-600 mt-1">
+                      {data?.incidentBreakdown?.investigating ?? 0}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">SLA nội bộ</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-[11px] text-muted-foreground font-medium">Chờ Độc Giả</p>
+                    <p className="text-xl font-bold font-display text-purple-600 mt-1">
+                      {data?.incidentBreakdown?.awaitingReader ?? 0}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">SLA 48 giờ</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                    <p className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">Bồi Hoàn Sách Mới</p>
+                    <p className="text-xl font-bold font-display text-emerald-600 mt-1">
+                      {data?.incidentBreakdown?.resolvedReplacement ?? 0}
+                    </p>
+                    <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5">Mã BB-DEN</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+                    <p className="text-[11px] text-cyan-800 dark:text-cyan-300 font-medium">Sửa Chữa Phục Hồi</p>
+                    <p className="text-xl font-bold font-display text-cyan-600 mt-1">
+                      {data?.incidentBreakdown?.resolvedRepaired ?? 0}
+                    </p>
+                    <p className="text-[10px] text-cyan-700 dark:text-cyan-400 mt-0.5">Về kệ lưu thông</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-500/10 border border-slate-500/20">
+                    <p className="text-[11px] text-slate-800 dark:text-slate-300 font-medium">Thất Thoát Nội Bộ</p>
+                    <p className="text-xl font-bold font-display text-slate-600 mt-1">
+                      {data?.incidentBreakdown?.resolvedInternalLoss ?? 0}
+                    </p>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">Miễn trừ độc giả</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
@@ -593,7 +660,7 @@ export default function ReportsPage() {
         {/* Header: National Motto & Institution */}
         <div className="flex justify-between items-start border-b border-black pb-3">
           <div className="text-center w-1/2">
-            <p className="font-bold uppercase text-[11px] tracking-wider">CƠ QUAN CHỦ QUẢN: THƯ VIỆN ĐẠI HỌC</p>
+            <p className="font-bold uppercase text-[11px] tracking-wider">HỆ THỐNG THƯ VIỆN & KHÔNG GIAN SÁCH</p>
             <p className="font-extrabold uppercase text-xs mt-0.5">THƯ VIỆN THÔNG MINH ATHENAEUM</p>
             <p className="text-[10px] text-gray-700 mt-0.5">Số: {new Date().getFullYear()}/BB-TVTM</p>
           </div>
