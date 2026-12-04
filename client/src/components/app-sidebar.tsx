@@ -147,7 +147,7 @@ export function AppSidebar() {
         label: "QUẢN LÝ KHO SÁCH",
         items: [
           { title: "Kho sách & Bản sao", url: "/books", icon: BookOpen },
-          { title: "Đề xuất nhập sách", url: "/book-requests", icon: ClipboardCheck },
+          { title: "Phiếu đề xuất kho", url: "/book-requests", icon: ClipboardCheck },
           {
             title: "Danh mục phụ trợ",
             url: "/categories",

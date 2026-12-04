@@ -91,6 +91,58 @@ export function saveLibraryLayoutConfig(config: LibraryLayoutConfig) {
   }
 }
 
+export async function fetchLibraryLayoutConfig(): Promise<LibraryLayoutConfig> {
+  try {
+    const res = await api.get("/book-requests/layout");
+    const serverLayout = res.data?.layout;
+    if (serverLayout && typeof serverLayout === "object") {
+      const normalized: LibraryLayoutConfig = {
+        maxRoom: typeof serverLayout.maxRoom === "number" && serverLayout.maxRoom >= 3 ? serverLayout.maxRoom : 3,
+        shelvesPerRoom: serverLayout.shelvesPerRoom || {},
+        racksPerShelf: serverLayout.racksPerShelf || {},
+      };
+      saveLibraryLayoutConfig(normalized);
+      return normalized;
+    }
+  } catch {
+    // Fallback to cached layout when unauthenticated or offline
+  }
+  return loadLibraryLayoutConfig();
+}
+
+export async function proposeWarehouseLayoutChange(params: {
+  action: "add_room" | "remove_room" | "add_shelf" | "remove_shelf" | "add_rack" | "remove_rack";
+  roomNum?: number;
+  shelfNum?: number;
+  rackNum?: number;
+  reason?: string;
+}): Promise<boolean> {
+  try {
+    const res = await api.post("/book-requests", {
+      request_type: "layout_change",
+      reason: params.reason,
+      payload: {
+        action: params.action,
+        roomNum: params.roomNum,
+        shelfNum: params.shelfNum,
+        rackNum: params.rackNum,
+      },
+    });
+    const code = res.data?.request?.request_code;
+    toast.success(
+      res.data?.message ||
+        `Đã gửi phiếu ${code || ""} đề xuất thay đổi sơ đồ kho chờ Chủ thư viện phê duyệt!`
+    );
+    return true;
+  } catch (error: any) {
+    toast.error(
+      error.response?.data?.message ||
+        "Không thể gửi đề xuất thay đổi sơ đồ Phòng – Kệ – Ngăn"
+    );
+    return false;
+  }
+}
+
 /**
  * Parse a location string like "Phòng 02 - Kệ 07 - Ngăn 06" into structured labels & numbers.
  * Supports arbitrary room, shelf, and rack numbers (no hardcoded upper limit).
@@ -134,7 +186,8 @@ export function LibraryMiniMapModal({
   books: externalBooks,
 }: LibraryMiniMapModalProps) {
   const { user } = useAuth();
-  const canManage = user?.role === "admin" || user?.role === "librarian";
+  // Maker-Checker RBAC: chỉ Thủ thư (Maker) mới được lập đề xuất mở rộng/thu gọn Phòng - Kệ - Ngăn
+  const canManage = user?.role === "librarian";
 
   const parsed = useMemo(() => parseLibraryLocation(location), [location]);
 
@@ -150,7 +203,7 @@ export function LibraryMiniMapModal({
     if (open) {
       setActiveRoomNum(parsed.roomNum);
       setActiveShelfNum(parsed.shelfNum);
-      setLayoutConfig(loadLibraryLayoutConfig());
+      fetchLibraryLayoutConfig().then(setLayoutConfig);
     }
   }, [open, parsed.roomNum, parsed.shelfNum]);
 
@@ -338,19 +391,14 @@ export function LibraryMiniMapModal({
   const isViewingTargetRoom = activeRoomNum === parsed.roomNum;
   const isViewingTargetShelf = isViewingTargetRoom && activeShelfNum === parsed.shelfNum;
 
-  // Librarian actions directly inside Mini Map
+  // Librarian Maker actions inside Mini Map -> send approval proposals to Owner (Checker)
   const handleAddRoomInMap = () => {
     const nextRoom = dynamicLayout.rooms.length + 1;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      maxRoom: nextRoom,
-      shelvesPerRoom: { ...layoutConfig.shelvesPerRoom, [nextRoom]: 6 },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    setActiveRoomNum(nextRoom);
-    setActiveShelfNum(1);
-    toast.success(`Đã thêm Phòng ${pad2(nextRoom)} vào sơ đồ thư viện!`);
+    void proposeWarehouseLayoutChange({
+      action: "add_room",
+      roomNum: nextRoom,
+      reason: `Đề xuất mở rộng mặt bằng thêm Phòng ${pad2(nextRoom)} (kèm 6 kệ mặc định)`,
+    });
   };
 
   const handleRemoveRoomInMap = (roomToRemove?: number) => {
@@ -365,51 +413,24 @@ export function LibraryMiniMapModal({
       return;
     }
     if (targetRm === parsed.roomNum) {
-      toast.error(`Không thể xóa ${ parsed.roomLabel } vì đang là phòng đích của cuốn sách đang xem!`);
+      toast.error(`Không thể xóa ${parsed.roomLabel} vì đang là phòng đích của cuốn sách đang xem!`);
       return;
     }
-
-    const currentMax = dynamicLayout.rooms.length;
-    const nextMax = Math.max(3, currentMax - 1);
-    const nextShelvesPerRoom = { ...layoutConfig.shelvesPerRoom };
-    delete nextShelvesPerRoom[targetRm];
-    delete nextShelvesPerRoom[currentMax];
-
-    const nextRacksPerShelf = { ...layoutConfig.racksPerShelf };
-    Object.keys(nextRacksPerShelf).forEach((k) => {
-      if (k.startsWith(`${targetRm}_`) || k.startsWith(`${currentMax}_`)) {
-        delete nextRacksPerShelf[k];
-      }
+    void proposeWarehouseLayoutChange({
+      action: "remove_room",
+      roomNum: targetRm,
+      reason: `Đề xuất thu gọn Phòng ${pad2(targetRm)} đang trống khỏi sơ đồ thư viện`,
     });
-
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      maxRoom: nextMax,
-      shelvesPerRoom: nextShelvesPerRoom,
-      racksPerShelf: nextRacksPerShelf,
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    setActiveRoomNum(parsed.roomNum <= nextMax ? parsed.roomNum : nextMax);
-    setActiveShelfNum(parsed.roomNum <= nextMax ? parsed.shelfNum : 1);
-    toast.info(`Đã xóa Phòng ${pad2(targetRm)} khỏi sơ đồ thư viện.`);
   };
 
   const handleAddShelfInRoom = () => {
     const nextShelf = dynamicLayout.currentRoomInfo.maxShelf + 1;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      shelvesPerRoom: {
-        ...layoutConfig.shelvesPerRoom,
-        [activeRoomNum]: nextShelf,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    setActiveShelfNum(nextShelf);
-    toast.success(
-      `Đã thêm Kệ ${pad2(nextShelf)} vào ${dynamicLayout.currentRoomInfo.roomLabel}!`
-    );
+    void proposeWarehouseLayoutChange({
+      action: "add_shelf",
+      roomNum: activeRoomNum,
+      shelfNum: nextShelf,
+      reason: `Đề xuất bổ sung Kệ ${pad2(nextShelf)} vào ${dynamicLayout.currentRoomInfo.roomLabel}`,
+    });
   };
 
   const handleRemoveLastShelfInRoom = () => {
@@ -426,37 +447,23 @@ export function LibraryMiniMapModal({
       );
       return;
     }
-    const nextMax = currentMax - 1;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      shelvesPerRoom: {
-        ...layoutConfig.shelvesPerRoom,
-        [activeRoomNum]: nextMax,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    if (activeShelfNum > nextMax) setActiveShelfNum(nextMax);
-    toast.info(
-      `Đã thu gọn Kệ ${pad2(currentMax)} khỏi ${dynamicLayout.currentRoomInfo.roomLabel}.`
-    );
+    void proposeWarehouseLayoutChange({
+      action: "remove_shelf",
+      roomNum: activeRoomNum,
+      shelfNum: currentMax,
+      reason: `Đề xuất thu gọn Kệ ${pad2(currentMax)} đang trống khỏi ${dynamicLayout.currentRoomInfo.roomLabel}`,
+    });
   };
 
   const handleAddRackOnShelf = () => {
     const nextRack = dynamicLayout.currentShelfInfo.maxRack + 1;
-    const key = `${activeRoomNum}_${activeShelfNum}`;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      racksPerShelf: {
-        ...layoutConfig.racksPerShelf,
-        [key]: nextRack,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.success(
-      `Đã thêm Ngăn ${pad2(nextRack)} lên ${dynamicLayout.currentShelfInfo.shelfLabel} (${dynamicLayout.currentRoomInfo.roomLabel})!`
-    );
+    void proposeWarehouseLayoutChange({
+      action: "add_rack",
+      roomNum: activeRoomNum,
+      shelfNum: activeShelfNum,
+      rackNum: nextRack,
+      reason: `Đề xuất bổ sung Ngăn ${pad2(nextRack)} lên ${dynamicLayout.currentShelfInfo.shelfLabel} (${dynamicLayout.currentRoomInfo.roomLabel})`,
+    });
   };
 
   const handleRemoveTopRackOnShelf = () => {
@@ -473,19 +480,13 @@ export function LibraryMiniMapModal({
       toast.error("Mỗi kệ tiêu chuẩn có tối thiểu 5 ngăn (Ngăn 01 - Ngăn 05).");
       return;
     }
-    const key = `${activeRoomNum}_${activeShelfNum}`;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      racksPerShelf: {
-        ...layoutConfig.racksPerShelf,
-        [key]: currentMax - 1,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.info(
-      `Đã xóa Ngăn ${pad2(currentMax)} trên ${dynamicLayout.currentShelfInfo.shelfLabel}.`
-    );
+    void proposeWarehouseLayoutChange({
+      action: "remove_rack",
+      roomNum: activeRoomNum,
+      shelfNum: activeShelfNum,
+      rackNum: currentMax,
+      reason: `Đề xuất thu gọn Ngăn ${pad2(currentMax)} đang trống trên ${dynamicLayout.currentShelfInfo.shelfLabel}`,
+    });
   };
 
   const handleCopyLocation = () => {

@@ -160,6 +160,19 @@ export function SmartCounter() {
   const [draftApprovalModalOpen, setDraftApprovalModalOpen] = useState(false);
   const [targetDraftData, setTargetDraftData] = useState<any>(null);
   const [copyOverrides, setCopyOverrides] = useState<Record<number, string>>({});
+  const [draftBatchScanMode, setDraftBatchScanMode] = useState(false);
+  const draftBatchScanModeRef = useRef<boolean>(false);
+  const copyOverridesRef = useRef<Record<number, string>>({});
+  const targetDraftDataRef = useRef<any>(null);
+  const lastDraftScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+
+  useEffect(() => {
+    copyOverridesRef.current = copyOverrides;
+  }, [copyOverrides]);
+
+  useEffect(() => {
+    targetDraftDataRef.current = targetDraftData;
+  }, [targetDraftData]);
   const [isApprovingDraft, setIsApprovingDraft] = useState(false);
   const [pendingDrafts, setPendingDrafts] = useState<any[]>([]);
   const [pendingDraftsModalOpen, setPendingDraftsModalOpen] = useState(false);
@@ -1145,6 +1158,59 @@ export function SmartCounter() {
     setIsCameraRunning(false);
   };
 
+  const handleBatchDraftCopyDecoded = async (decodedText: string) => {
+    const cleaned = decodedText.trim();
+    if (!cleaned) return;
+
+    // Cooldown 1.8s để tránh quét lặp cùng 1 mã liên tiếp khi giữ sách trước camera
+    const now = Date.now();
+    if (lastDraftScanRef.current.code === cleaned && now - lastDraftScanRef.current.at < 1800) {
+      return;
+    }
+    lastDraftScanRef.current = { code: cleaned, at: now };
+
+    const draft = targetDraftDataRef.current;
+    const items: any[] = draft?.items || [];
+    const qrMatch = cleaned.match(/QR-BK-(\d+)-(\d+)/i);
+
+    let matchedItem: any = null;
+    if (qrMatch) {
+      const scannedBookId = parseInt(qrMatch[1], 10);
+      matchedItem = items.find((it) => Number(it.book_id) === scannedBookId);
+    }
+
+    if (!matchedItem) {
+      playTone("error");
+      toast.error(`Mã "${cleaned}" không khớp đầu sách nào trong phiếu mượn này!`);
+      return;
+    }
+
+    const nextOverrides = {
+      ...copyOverridesRef.current,
+      [matchedItem.book_id]: cleaned,
+    };
+    copyOverridesRef.current = nextOverrides;
+    setCopyOverrides(nextOverrides);
+    playTone("success");
+
+    const verifiedCount = items.filter(
+      (it) => Boolean(it.book_copy_id) || Boolean(String(nextOverrides[it.book_id] || "").trim())
+    ).length;
+
+    if (verifiedCount >= items.length) {
+      toast.success(`Đã quét đủ ${verifiedCount}/${items.length} cuốn sách! Sẵn sàng xác nhận cho mượn.`);
+      draftBatchScanModeRef.current = false;
+      setDraftBatchScanMode(false);
+      await disableCameraStream();
+      setCameraOpen(false);
+      setDraftApprovalModalOpen(true);
+    } else {
+      toast.success(
+        `Đã quét «${matchedItem.book_title}» (${verifiedCount}/${items.length} cuốn) — Đưa cuốn tiếp theo vào camera!`
+      );
+    }
+  };
+
   const enableCameraStream = async () => {
     await disableCameraStream();
     setIsCameraRunning(true);
@@ -1159,6 +1225,10 @@ export function SmartCounter() {
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 250, height: 250 } },
           async (decodedText) => {
+            if (draftBatchScanModeRef.current) {
+              await handleBatchDraftCopyDecoded(decodedText);
+              return;
+            }
             await disableCameraStream();
             setCameraOpen(false);
             handleProcessCode(decodedText);
@@ -1181,6 +1251,19 @@ export function SmartCounter() {
   const stopCamera = async () => {
     await disableCameraStream();
     setCameraOpen(false);
+    if (draftBatchScanModeRef.current) {
+      draftBatchScanModeRef.current = false;
+      setDraftBatchScanMode(false);
+      setDraftApprovalModalOpen(true);
+    }
+  };
+
+  const startDraftBatchCameraScan = async () => {
+    lastDraftScanRef.current = { code: "", at: 0 };
+    draftBatchScanModeRef.current = true;
+    setDraftBatchScanMode(true);
+    setDraftApprovalModalOpen(false);
+    await startCamera();
   };
 
   const handleImageFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1189,8 +1272,13 @@ export function SmartCounter() {
       const scanner = new Html5Qrcode("smart-counter-temp-file");
       try {
         const decodedText = await scanner.scanFile(file, true);
-        await stopCamera();
-        handleProcessCode(decodedText);
+        if (draftBatchScanModeRef.current) {
+          await handleBatchDraftCopyDecoded(decodedText);
+        } else {
+          await disableCameraStream();
+          setCameraOpen(false);
+          handleProcessCode(decodedText);
+        }
       } catch (err) {
         playTone("error");
         toast.error("Không tìm thấy mã QR hợp lệ trong ảnh vừa chọn");
@@ -2300,6 +2388,46 @@ export function SmartCounter() {
                 </div>
               )}
             </div>
+
+            {/* Live checklist when scanning multiple books continuously for a draft */}
+            {draftBatchScanMode && targetDraftData?.items?.length > 0 && (
+              <div className="w-full mt-3 p-3 rounded-xl border bg-muted/40 space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-foreground">Tiến độ quét liên tiếp tem gáy sách:</span>
+                  <Badge variant="outline" className="text-[11px] bg-primary/10 text-primary border-primary/30">
+                    {
+                      targetDraftData.items.filter(
+                        (it: any) => Boolean(it.book_copy_id) || Boolean(String(copyOverrides[it.book_id] || "").trim())
+                      ).length
+                    }
+                    /{targetDraftData.items.length} cuốn
+                  </Badge>
+                </div>
+                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                  {targetDraftData.items.map((it: any, idx: number) => {
+                    const scannedCode = copyOverrides[it.book_id] || it.copy_qr_code || "";
+                    const done = Boolean(scannedCode) || Boolean(it.book_copy_id);
+                    return (
+                      <div
+                        key={it.item_id || it.id || idx}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] border ${
+                          done
+                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200"
+                            : "bg-background border-border text-muted-foreground"
+                        }`}
+                      >
+                        <span className="truncate font-medium">
+                          {idx + 1}. {it.book_title}
+                        </span>
+                        <span className="font-mono font-bold shrink-0">
+                          {done ? `✓ ${scannedCode || `#${it.book_copy_id}`}` : "Chờ quét..."}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between gap-2 w-full">
             <div className="flex items-center gap-2">
@@ -2363,12 +2491,23 @@ export function SmartCounter() {
       {/* DIALOG: XÁC NHẬN PHIẾU MƯỢN NHÁP -> CHUYỂN SANG PHIẾU MƯỢN CHÍNH THỨC */}
       <Dialog open={draftApprovalModalOpen} onOpenChange={setDraftApprovalModalOpen}>
         <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
-          {targetDraftData && (
+          {targetDraftData && (() => {
+            const isReservationDraft =
+              String(targetDraftData.draft?.notes || "").toLowerCase().includes("đặt trước") ||
+              (Number(targetDraftData.draft?.time_left_hours) || 0) > 24;
+            const holdShort = isReservationDraft ? "48h" : "24h";
+            const missingCopyCount = (targetDraftData.items || []).filter(
+              (it: any) => !it.book_copy_id && !String(copyOverrides[it.book_id] || "").trim()
+            ).length;
+
+            return (
             <>
               <DialogHeader>
                 <div className="flex items-center gap-2">
                   <Badge className="bg-indigo-600 text-white font-semibold">
-                    Phiếu Mượn Nháp (Giữ Chỗ 24h)
+                    {isReservationDraft
+                      ? "Phiếu Nhận Sách Đặt Trước (Giữ Chỗ 48h)"
+                      : "Phiếu Mượn Nháp (Giữ Chỗ 24h)"}
                   </Badge>
                   <code className="px-2 py-0.5 bg-primary/10 text-primary rounded border border-primary/20 font-mono font-bold text-xs">
                     {targetDraftData.draft?.draft_code}
@@ -2378,18 +2517,25 @@ export function SmartCounter() {
                   Xác Nhận Cho Mượn & Chuyển Sang Phiếu Mượn Chính Thức ({targetDraftData.items?.length || 0} cuốn)
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Hệ thống đã tự động khóa giữ riêng 1 bản sao cụ thể trong 24h cho từng cuốn. Khi Thủ thư xác nhận cho mượn, Phiếu mượn nháp sẽ chuyển thành <strong>Phiếu mượn chính thức</strong> để lưu giữ làm minh chứng và đối soát mượn trả khi cần thiết.
+                  Hệ thống đã tự động khóa giữ riêng 1 suất bản sao trong {holdShort} cho từng cuốn. Khi Thủ thư đối chiếu đúng tem QR sách vật lý và xác nhận cho mượn, phiếu sẽ chuyển thành <strong>Phiếu mượn chính thức</strong>.
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-4 pt-1">
                 {/* Visual notice if copies are locked */}
-                {(targetDraftData.allVerified || targetDraftData.draft?.all_verified) && (
+                {(targetDraftData.allVerified || targetDraftData.draft?.all_verified) ? (
                   <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs text-indigo-900 dark:text-indigo-200 flex items-center gap-2 font-medium">
                     <Sparkles className="h-4 w-4 text-indigo-600 shrink-0" />
-                    <span>🔒 <strong>ĐÃ KHÓA GIỮ RIÊNG BẢN SAO 24H:</strong> Hệ thống đã khóa riêng bản sao cụ thể cho độc giả. Thủ thư đối chiếu đúng mã QR bản sao và bấm xác nhận để chuyển sang <strong>Phiếu mượn chính thức</strong>!</span>
+                    <span>🔒 <strong>ĐỘC GIẢ ĐÃ QUÉT TEM SÁCH TẠI KỆ ({holdShort}):</strong> Hệ thống đã định danh bản sao cụ thể cho độc giả. Thủ thư đối chiếu đúng mã QR bản sao và bấm xác nhận để chuyển sang <strong>Phiếu mượn chính thức</strong>!</span>
                   </div>
-                )}
+                ) : missingCopyCount > 0 ? (
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/35 rounded-xl text-xs text-amber-950 dark:text-amber-200 flex items-start gap-2 font-medium">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Độc giả chưa quét tem sách tại kệ ({missingCopyCount} cuốn):</strong> Để tránh xuất nhầm hoặc mượn sách ảo, Thủ thư <strong>bắt buộc quét/nhập mã QR dán trên cuốn sách vật lý</strong> độc giả cầm ra quầy vào ô <em>Đối soát tem gáy sách</em> bên dưới rồi mới được bấm Xác nhận!
+                    </span>
+                  </div>
+                ) : null}
 
                 {/* Reader Identity & Automatic Eligibility Checks */}
                 <div className="p-4 bg-muted/30 border rounded-2xl space-y-3">
@@ -2488,9 +2634,17 @@ export function SmartCounter() {
 
                 {/* Book Items List & Physical Copy Verification (Đối Soát Tem Gáy Sách) */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
                     <span>Danh sách {targetDraftData.items?.length || 0} cuốn sách cần trao:</span>
-                    <span className="text-[11px] text-muted-foreground">Đối soát bản sao vật lý (Tránh nhầm sách)</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={startDraftBatchCameraScan}
+                      className="h-8 px-3 text-xs font-semibold gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer shadow-xs"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      Quét Camera liên tiếp ({(targetDraftData.items?.length || 0) - missingCopyCount}/{targetDraftData.items?.length || 0} cuốn)
+                    </Button>
                   </div>
 
                   <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -2537,7 +2691,7 @@ export function SmartCounter() {
                             <div className="flex items-center justify-between p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-xs">
                               <span className="flex items-center gap-1.5 font-semibold text-indigo-800 dark:text-indigo-200">
                                 <CheckCircle2 className="h-4 w-4 text-indigo-600" />
-                                Bản sao đang khóa giữ riêng 24h (Phiếu mượn nháp):
+                                Bản sao đang khóa giữ riêng {holdShort} (đã quét tem tại kệ):
                               </span>
                               <Badge className="bg-indigo-600 text-white font-mono text-xs">
                                 🔒 {item.copy_qr_code || `Bản sao #${item.book_copy_id}`}
@@ -2548,7 +2702,7 @@ export function SmartCounter() {
                                 Đổi sang bản sao khác (nếu độc giả cầm cuốn khác):
                               </span>
                               <Input
-                                placeholder={`Mặc định giữ bản sao [${item.copy_qr_code || item.book_copy_id}] — hoặc quét mã QR bản sao khác...`}
+                                placeholder={`Mặc định giữ bản sao [${item.copy_qr_code || item.book_copy_id}] — hoặc nhập mã QR bản sao khác...`}
                                 value={copyOverrides[item.book_id] || ""}
                                 onChange={(e) => {
                                   const val = e.target.value.trim();
@@ -2561,20 +2715,26 @@ export function SmartCounter() {
                         ) : (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/50">
                             <span className="text-[11px] text-muted-foreground shrink-0 flex items-center gap-1 font-medium">
-                              <QrCode className="h-3.5 w-3.5 text-primary" /> Đối soát tem gáy sách:
+                              <QrCode className="h-3.5 w-3.5 text-primary" /> Đối soát tem gáy sách *:
                             </span>
                             <Input
-                              placeholder="Để trống để tự động gán bản sao sẵn sàng, hoặc quét tem QR trên tay độc giả..."
+                              placeholder="Bấm 'Quét Camera liên tiếp' ở trên hoặc nhập tay mã QR (VD: QR-BK-1-1)..."
                               value={copyOverrides[item.book_id] || ""}
                               onChange={(e) => {
                                 const val = e.target.value.trim();
                                 setCopyOverrides(prev => ({ ...prev, [item.book_id]: val }));
                               }}
-                              className="h-8 text-xs font-mono bg-background flex-1"
+                              className={`h-8 text-xs font-mono bg-background flex-1 ${
+                                !copyOverrides[item.book_id] ? "border-amber-400 focus-visible:ring-amber-500" : "border-emerald-400"
+                              }`}
                             />
-                            {copyOverrides[item.book_id] && (
-                              <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-300">
+                            {copyOverrides[item.book_id] ? (
+                              <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-300 shrink-0">
                                 ✓ Đã gán tem
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-300 shrink-0">
+                                ⚠ Chưa quét tem
                               </Badge>
                             )}
                           </div>
@@ -2606,7 +2766,7 @@ export function SmartCounter() {
 
                 {(() => {
                   const isDraftExceedingLimit = (targetDraftData.activeBorrowsCount || 0) + (targetDraftData.items?.length || 0) > (targetDraftData.maxBooks || 5);
-                  const isBlocked = isApprovingDraft || targetDraftData.eligibility?.canBorrow === false || isDraftExceedingLimit;
+                  const isBlocked = isApprovingDraft || targetDraftData.eligibility?.canBorrow === false || isDraftExceedingLimit || missingCopyCount > 0;
 
                   return (
                     <Button
@@ -2624,13 +2784,16 @@ export function SmartCounter() {
                         ? "Đang xác nhận Phiếu mượn..."
                         : isDraftExceedingLimit
                         ? `⛔ Không thể duyệt: Vượt hạn mức (${targetDraftData.activeBorrowsCount || 0} + ${targetDraftData.items?.length || 0} / ${targetDraftData.maxBooks || 5} cuốn)`
+                        : missingCopyCount > 0
+                        ? `⚠ Cần quét tem QR cho ${missingCopyCount} cuốn sách trước khi giao`
                         : `⚡ Xác Nhận Cho Mượn & Chuyển Sang Phiếu Mượn (${targetDraftData.items?.length || 0} cuốn)`}
                     </Button>
                   );
                 })()}
               </DialogFooter>
             </>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

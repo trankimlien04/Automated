@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { ReaderOnboardingPreferencesModal } from "@/components/reader-onboarding-preferences-modal";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Unlock, X } from "lucide-react";
 import { installGlobalCameraGuard, forceStopAllCameraStreams } from "@/utils/cameraManager";
@@ -179,6 +180,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
+      <ReaderOnboardingPreferencesModal />
       <Toaster richColors position="top-right" />
     </SidebarProvider>
   );

@@ -12,8 +12,8 @@ router.put('/profile/change-password', authenticateToken, userController.changeP
 // Get all users - Admin, Librarian and Owner can view users/readers
 router.get('/', authenticateToken, requireRole(['admin', 'librarian', 'owner']), userController.getAllUsers);
 
-// Create a new user account - Admin and Owner have permission to create Librarian or Reader accounts directly
-router.post('/', authenticateToken, requireRole(['admin', 'owner']), userController.createUser);
+// Create a new user account - Admin/Owner create staff or readers; Librarian creates Reader accounts at counter only (enforced in controller)
+router.post('/', authenticateToken, requireRole(['admin', 'owner', 'librarian']), userController.createUser);
 
 // Get user profile by ID
 router.get('/:id', authenticateToken, userController.getUserProfile);

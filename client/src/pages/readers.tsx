@@ -5,12 +5,15 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Search, Mail, Phone, Lock, Unlock, CheckCircle, XCircle, CalendarPlus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Search, Mail, Phone, Lock, Unlock, CheckCircle, XCircle, CalendarPlus, UserPlus, Loader2, Eye, EyeOff } from "lucide-react";
 import api from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 import { useConfirm } from "@/hooks/use-confirm";
+import { isValidEmail, isValidPhone, sanitizePhoneInput, validateEmailInput, validatePhoneInput } from "@/lib/validators";
 
 interface User {
   id: number;
@@ -40,6 +43,64 @@ export default function ReadersPage() {
   const { user } = useAuth();
   const canManage = user?.role === "admin" || user?.role === "librarian";
   const { confirm, ConfirmDialogComponent } = useConfirm();
+
+  // State tạo nhanh tài khoản Độc giả tại quầy
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newFullName, setNewFullName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  const handleCreateReader = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFullName.trim() || !newEmail.trim() || !newPassword.trim()) {
+      toast.error("Vui lòng nhập đầy đủ họ tên, email và mật khẩu!");
+      return;
+    }
+    const emailErr = validateEmailInput(newEmail);
+    if (emailErr) {
+      toast.error(emailErr);
+      return;
+    }
+    const phoneErr = validatePhoneInput(newPhone, false);
+    if (phoneErr) {
+      toast.error(phoneErr);
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      toast.error("Mật khẩu phải có tối thiểu 6 ký tự!");
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const res = await api.post("/users", {
+        fullName: newFullName.trim(),
+        email: newEmail.trim(),
+        phone: newPhone.trim() || undefined,
+        password: newPassword.trim(),
+        role: "reader",
+      });
+      toast.success(
+        res.data?.message ||
+          `Cấp tài khoản Độc giả "${newFullName.trim()}" thành công!`
+      );
+      setCreateOpen(false);
+      setNewFullName("");
+      setNewEmail("");
+      setNewPhone("");
+      setNewPassword("");
+      fetchReaders();
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message || "Không thể tạo tài khoản độc giả lúc này"
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const fetchReaders = async () => {
     setLoading(true);
@@ -140,11 +201,21 @@ export default function ReadersPage() {
 
       <Card>
         <CardContent className="p-0">
-          <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:p-5">
+          <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-5">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder="Tìm theo tên độc giả, email, số thẻ…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
             </div>
+            {canManage && (
+              <Button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="gap-1.5 shrink-0 cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Cấp tài khoản Độc giả
+              </Button>
+            )}
           </div>
 
           {loading ? (
@@ -277,6 +348,110 @@ export default function ReadersPage() {
           )}
         </CardContent>
       </Card>
+      {/* Modal tạo nhanh tài khoản Độc giả tại quầy */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle className="font-display flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-primary" />
+              Cấp nhanh tài khoản Độc giả tại quầy
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Tài khoản Độc giả mới sẽ được kích hoạt ngay lập tức, tự động cấp mã thẻ <span className="font-mono font-semibold">LIB-RD-...</span> (hạn sử dụng 4 năm) và gửi thông tin qua email.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateReader} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="reader-fullname">Họ và tên độc giả *</Label>
+              <Input
+                id="reader-fullname"
+                value={newFullName}
+                onChange={(e) => setNewFullName(e.target.value)}
+                placeholder="VD: Nguyễn Minh Anh"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reader-email">Email đăng nhập *</Label>
+              <Input
+                id="reader-email"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="VD: minhanh@student.edu.vn"
+                required
+              />
+              {newEmail && !isValidEmail(newEmail) && (
+                <p className="text-[11px] text-destructive mt-1">
+                  Email không đúng định dạng (Ví dụ: user@example.com)
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reader-phone">Số điện thoại (tùy chọn)</Label>
+              <Input
+                id="reader-phone"
+                type="tel"
+                maxLength={10}
+                value={newPhone}
+                onChange={(e) => setNewPhone(sanitizePhoneInput(e.target.value))}
+                placeholder="Số điện thoại (10 chữ số, VD: 0912345678)"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Chỉ nhập số, không được ghi chữ
+              </p>
+              {newPhone && !isValidPhone(newPhone) && (
+                <p className="text-[11px] text-destructive mt-0.5">
+                  Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reader-password">Mật khẩu mặc định (tối thiểu 6 ký tự) *</Label>
+              <div className="relative">
+                <Input
+                  id="reader-password"
+                  type={showNewPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu khởi tạo cho độc giả"
+                  className="pr-10"
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {newPassword && newPassword.trim().length < 6 && (
+                <p className="text-[11px] text-destructive mt-1">
+                  Mật khẩu phải có tối thiểu 6 ký tự
+                </p>
+              )}
+            </div>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" disabled={creating} className="gap-1.5 cursor-pointer">
+                {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+                Tạo tài khoản &amp; Cấp thẻ
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {ConfirmDialogComponent}
     </div>
   );

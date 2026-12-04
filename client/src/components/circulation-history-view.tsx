@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   FileSpreadsheet, Search, RefreshCw, Download, Filter,
@@ -461,6 +462,50 @@ export function CirculationHistoryView() {
     );
   }, [borrowSlips, searchTerm]);
 
+  const groupedReturnSlips = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const h of history) {
+      if (!h.return_slip_code) continue;
+      const code = h.return_slip_code;
+      if (!map.has(code)) {
+        map.set(code, {
+          return_slip_code: code,
+          reader_name: h.reader_name,
+          card_number: h.card_number,
+          return_channel: h.return_channel || (h.drop_box_at ? "drop_box_247" : "counter"),
+          return_date: h.return_date || h.drop_box_at || h.borrow_date,
+          librarian_name: h.audit_by_name || h.processed_by_name || "Trần Thủ Thư",
+          items: [],
+        });
+      }
+      const grp = map.get(code)!;
+      grp.items.push({
+        book_title: h.book_title,
+        qr_code: h.qr_code,
+        pass_code: h.pass_code,
+        return_condition: h.return_condition,
+      });
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.return_date || 0).getTime() - new Date(a.return_date || 0).getTime()
+    );
+  }, [history]);
+
+  const filteredReturnSlips = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return groupedReturnSlips;
+    return groupedReturnSlips.filter((s: any) =>
+      s.return_slip_code?.toLowerCase().includes(q) ||
+      s.reader_name?.toLowerCase().includes(q) ||
+      s.card_number?.toLowerCase().includes(q) ||
+      s.items?.some((it: any) =>
+        (it.book_title || "").toLowerCase().includes(q) ||
+        (it.qr_code || "").toLowerCase().includes(q) ||
+        (it.pass_code || "").toLowerCase().includes(q)
+      )
+    );
+  }, [groupedReturnSlips, searchTerm]);
+
   const handleExportExcel = () => {
     if (statusFilter === "slips") {
       if (filteredSlips.length === 0) {
@@ -572,100 +617,160 @@ export function CirculationHistoryView() {
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 space-y-4">
-          {/* Search & Filter Strip */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Tìm mã Phiếu mượn (PM-BRW-...), tên sách, bạn đọc, mã QR..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 h-9 text-xs"
-              />
-            </div>
+        <CardContent className="p-4 space-y-3.5">
+          {/* Hàng 1: 5 thẻ KPI nhỏ gọn bấm lọc nhanh (Phương án 2) */}
+          {(() => {
+            const borrowingCount = history.filter(isItemBorrowingNormal).length;
+            const overdueCount = history.filter(isItemOverdue).length;
+            const counterCount = history.filter(isItemReturnedCounter).length;
+            const dropBoxCount = history.filter(isItemDropBox).length;
 
-            <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-              <Button
-                variant={statusFilter === "all" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter("all")}
-                className="h-7 text-xs px-2.5 font-semibold cursor-pointer"
-              >
-                Tất cả ({history.length})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatusFilter("slips")}
-                className={`h-7 text-xs px-2.5 font-semibold gap-1 cursor-pointer ${
-                  statusFilter === "slips"
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
-                    : "border-emerald-400 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50"
-                }`}
-              >
-                <QrCode className="h-3 w-3" /> Phiếu mượn đối soát ({borrowSlips.length})
-              </Button>
-              <Button
-                variant={statusFilter === "borrowing" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter("borrowing")}
-                className="h-7 text-xs px-2.5 font-semibold cursor-pointer"
-              >
-                Đang mượn ({history.filter(isItemBorrowingNormal).length})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatusFilter("overdue")}
-                className={`h-7 text-xs px-2.5 font-semibold cursor-pointer ${
-                  statusFilter === "overdue"
-                    ? "bg-destructive hover:bg-destructive/90 text-white border-destructive"
-                    : "border-destructive/40 text-destructive hover:bg-destructive/10"
-                }`}
-              >
-                Quá hạn ({history.filter(isItemOverdue).length})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatusFilter("returned")}
-                className={`h-7 text-xs px-2.5 font-semibold cursor-pointer ${
-                  statusFilter === "returned"
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
-                    : "border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50"
-                }`}
-              >
-                Tại quầy ({history.filter(isItemReturnedCounter).length})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatusFilter("drop_box")}
-                className={`h-7 text-xs px-2.5 font-semibold gap-1 cursor-pointer ${
-                  statusFilter === "drop_box"
-                    ? "bg-sky-600 hover:bg-sky-700 text-white border-sky-600"
-                    : "border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50"
-                }`}
-              >
-                <Inbox className="h-3 w-3" /> Hòm 24/7 ({history.filter(isItemDropBox).length})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatusFilter("missing_drop_box")}
-                className={`h-7 text-xs px-2.5 font-semibold gap-1.5 cursor-pointer transition-all ${
-                  statusFilter === "missing_drop_box"
-                    ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-xs"
-                    : "border-rose-400 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                } ${missingDropBoxCount > 0 ? "ring-1 ring-rose-400/50" : ""}`}
-                title="Xem các sự cố độc giả báo trả nhưng không tìm thấy sách trong hòm"
-              >
-                <AlertTriangle className={`h-3 w-3 ${missingDropBoxCount > 0 ? "text-rose-500 animate-pulse" : ""}`} />
-                <span>Sự cố thiếu sách ({missingDropBoxCount})</span>
-              </Button>
-            </div>
-          </div>
+            const kpiItems = [
+              {
+                key: "borrowing",
+                label: "Đang mượn",
+                value: borrowingCount,
+                icon: BookOpen,
+                activeCls: "border-primary bg-primary/10 ring-1 ring-primary/30",
+                idleCls: "border-border bg-card hover:border-primary/40 hover:bg-muted/30",
+                iconCls: "text-primary bg-primary/10",
+                valueCls: "text-foreground",
+              },
+              {
+                key: "overdue",
+                label: "Quá hạn",
+                value: overdueCount,
+                icon: Clock,
+                activeCls: "border-destructive bg-destructive/10 ring-1 ring-destructive/30",
+                idleCls: "border-border bg-card hover:border-destructive/40 hover:bg-destructive/5",
+                iconCls: overdueCount > 0 ? "text-destructive bg-destructive/15" : "text-muted-foreground bg-muted",
+                valueCls: overdueCount > 0 ? "text-destructive" : "text-foreground",
+              },
+              {
+                key: "returned",
+                label: "Tại quầy",
+                value: counterCount,
+                icon: CheckCircle2,
+                activeCls: "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/30",
+                idleCls: "border-border bg-card hover:border-emerald-500/40 hover:bg-emerald-500/5",
+                iconCls: "text-emerald-600 bg-emerald-500/10",
+                valueCls: "text-emerald-700 dark:text-emerald-400",
+              },
+              {
+                key: "drop_box",
+                label: "Hòm 24/7",
+                value: dropBoxCount,
+                icon: Inbox,
+                activeCls: "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/30",
+                idleCls: "border-border bg-card hover:border-sky-500/40 hover:bg-sky-500/5",
+                iconCls: "text-sky-600 bg-sky-500/10",
+                valueCls: "text-sky-700 dark:text-sky-400",
+              },
+              {
+                key: "missing_drop_box",
+                label: "Sự cố thiếu sách",
+                value: missingDropBoxCount,
+                icon: AlertTriangle,
+                activeCls: "border-rose-500 bg-rose-500/10 ring-1 ring-rose-500/30",
+                idleCls: missingDropBoxCount > 0
+                  ? "border-rose-300 bg-rose-50/50 dark:bg-rose-950/20 hover:border-rose-500"
+                  : "border-border bg-card hover:border-rose-400/50 hover:bg-rose-500/5",
+                iconCls: missingDropBoxCount > 0 ? "text-rose-600 bg-rose-500/15 animate-pulse" : "text-rose-500/80 bg-rose-500/10",
+                valueCls: missingDropBoxCount > 0 ? "text-rose-600" : "text-foreground",
+              },
+            ];
+
+            const viewModeValue =
+              statusFilter === "slips" || statusFilter === "return_slips" ? statusFilter : "all";
+            const statusDropdownValue =
+              statusFilter === "slips" || statusFilter === "return_slips" ? "all" : statusFilter;
+
+            return (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                  {kpiItems.map((k) => {
+                    const Icon = k.icon;
+                    const isActive = statusFilter === k.key;
+                    return (
+                      <button
+                        key={k.key}
+                        type="button"
+                        onClick={() => setStatusFilter(isActive ? "all" : k.key)}
+                        className={`flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isActive ? k.activeCls : k.idleCls
+                        }`}
+                        title={isActive ? "Bấm lại để xem tất cả" : `Lọc nhanh: ${k.label}`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-muted-foreground truncate">
+                            {k.label}
+                          </p>
+                          <p className={`text-lg font-bold leading-tight mt-0.5 ${k.valueCls}`}>
+                            {k.value}
+                          </p>
+                        </div>
+                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${k.iconCls}`}>
+                          <Icon className="h-4 w-4" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Hàng 2: Thanh công cụ 1 dòng gọn gàng (Tìm kiếm + Chế độ xem + Bộ lọc trạng thái — Phương án 3) */}
+                <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Tìm mã Phiếu mượn (PM-BRW-...), Phiếu trả (RT-...), tên sách, độc giả, mã QR..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-9 h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                    <Select
+                      value={viewModeValue}
+                      onValueChange={(val) => setStatusFilter(val)}
+                    >
+                      <SelectTrigger className="h-9 w-full sm:w-[210px] text-xs font-semibold">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <QrCode className="h-3.5 w-3.5 text-primary shrink-0" />
+                          <SelectValue placeholder="Chế độ xem" />
+                        </div>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Sổ giao dịch ({history.length})</SelectItem>
+                        <SelectItem value="slips">Phiếu mượn đối soát ({borrowSlips.length})</SelectItem>
+                        <SelectItem value="return_slips">Phiếu trả điện tử ({groupedReturnSlips.length})</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <Select
+                      value={statusDropdownValue}
+                      onValueChange={(val) => setStatusFilter(val)}
+                    >
+                      <SelectTrigger className="h-9 w-full sm:w-[195px] text-xs font-medium">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          <SelectValue placeholder="Bộ lọc trạng thái" />
+                        </div>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả trạng thái ({history.length})</SelectItem>
+                        <SelectItem value="borrowing">Đang mượn ({borrowingCount})</SelectItem>
+                        <SelectItem value="overdue">Quá hạn ({overdueCount})</SelectItem>
+                        <SelectItem value="returned">Trả tại quầy ({counterCount})</SelectItem>
+                        <SelectItem value="drop_box">Trả Hòm 24/7 ({dropBoxCount})</SelectItem>
+                        <SelectItem value="missing_drop_box">Sự cố thiếu sách ({missingDropBoxCount})</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
 
           {/* Table */}
           {statusFilter === "slips" ? (
@@ -741,6 +846,79 @@ export function CirculationHistoryView() {
                           >
                             <QrCode className="h-3.5 w-3.5" />
                             Xem Phiếu & Đối Soát
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          ) : statusFilter === "return_slips" ? (
+            <div className="rounded-lg border border-border overflow-hidden">
+              <Table key="table-return-slips">
+                <TableHeader>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="text-xs">Mã Phiếu Trả Điện Tử</TableHead>
+                    <TableHead className="text-xs">Độc giả</TableHead>
+                    <TableHead className="text-xs">Danh sách ấn phẩm &amp; Bản sao đã trả</TableHead>
+                    <TableHead className="text-xs">Thời điểm &amp; Kênh trả</TableHead>
+                    <TableHead className="text-xs">Thủ thư xác nhận</TableHead>
+                    <TableHead className="text-xs text-right">Thao tác đối soát</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredReturnSlips.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-10 text-xs text-muted-foreground">
+                        Không tìm thấy Phiếu trả điện tử nào phù hợp.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredReturnSlips.map((rSlip: any, rIdx: number) => (
+                      <TableRow key={`${rSlip.return_slip_code}-${rIdx}`} className="hover:bg-muted/10 transition-colors">
+                        <TableCell className="py-2.5">
+                          <code className="px-2 py-1 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-mono font-bold text-xs">
+                            {rSlip.return_slip_code}
+                          </code>
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <p className="font-medium text-xs text-foreground">{rSlip.reader_name}</p>
+                          <p className="text-[11px] font-mono text-primary">{rSlip.card_number}</p>
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <div className="space-y-1">
+                            {(rSlip.items || []).map((it: any, idx: number) => (
+                              <div key={idx} className="text-xs flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-foreground truncate max-w-[220px]">
+                                  {it.book_title}
+                                </span>
+                                <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5">
+                                  {it.qr_code}
+                                </Badge>
+                              </div>
+                            ))}
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-xs">
+                          <p className="font-medium text-foreground">
+                            {formatViDate(rSlip.return_date)}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {rSlip.return_channel === "drop_box_247" ? "Hòm trả 24/7" : "Tại quầy"}
+                          </p>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-xs">
+                          <span className="font-medium text-foreground">{rSlip.librarian_name}</span>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right">
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs gap-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer"
+                            onClick={() => handleOpenReturnSlipByCode(rSlip.return_slip_code)}
+                          >
+                            <QrCode className="h-3.5 w-3.5" />
+                            Xem Phiếu Trả
                           </Button>
                         </TableCell>
                       </TableRow>

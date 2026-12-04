@@ -338,19 +338,19 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
         <DialogContent className="max-w-[850px] w-[95vw] sm:w-full p-0 overflow-hidden rounded-2xl shadow-2xl border border-sky-500/30 max-h-[85vh] flex flex-col bg-background">
           
           {/* ======================================================== */}
-          {/* 1. HEADER: ĐỐI SOÁT & QUẢN LÝ SỰ CỐ HÒM TRẢ 24/7         */}
+          {/* 1. HEADER PASTEL ẤM: ĐỐI SOÁT & QUẢN LÝ SỰ CỐ HÒM 24/7   */}
           {/* ======================================================== */}
-          <div className="bg-gradient-to-r from-sky-700 via-blue-700 to-indigo-800 px-4 py-3 sm:px-5 sm:py-3.5 text-white flex flex-col gap-2.5 border-b border-white/10 shrink-0">
-            <div className="flex items-center justify-between gap-3">
+          <div className="bg-gradient-to-r from-[#FDF6EC] via-[#FBF0E0] to-[#F5E4CC] dark:from-amber-950/50 dark:via-stone-900 dark:to-amber-950/40 px-4 py-3 sm:px-5 sm:py-3.5 text-stone-900 dark:text-amber-50 flex flex-col gap-2.5 border-b border-amber-200/80 dark:border-amber-800/40 shrink-0">
+            <div className="flex items-center justify-between gap-3 pr-6">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-8 w-8 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/25 shadow-xs">
-                  <Inbox className="w-4 h-4 text-sky-100" />
+                <div className="h-9 w-9 rounded-xl bg-amber-600/15 flex items-center justify-center shrink-0 border border-amber-500/25 shadow-2xs">
+                  <Inbox className="w-4.5 h-4.5 text-amber-800 dark:text-amber-300" />
                 </div>
                 <div className="min-w-0">
-                  <DialogTitle className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+                  <DialogTitle className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-amber-50 tracking-tight truncate">
                     Đối Soát Sách Trả Ngoài Giờ (Hòm 24/7)
                   </DialogTitle>
-                  <DialogDescription className="text-sky-100/90 text-[11px] truncate mt-0.5">
+                  <DialogDescription className="text-stone-600 dark:text-amber-200/75 text-[11px] truncate mt-0.5">
                     Kiểm đếm sách thực tế trong hòm & theo dõi các trường hợp sai lệch thiếu sách
                   </DialogDescription>
                 </div>
@@ -362,7 +362,7 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
                   variant="ghost"
                   onClick={fetchAllDropBoxData}
                   disabled={loading}
-                  className="h-8 w-8 text-sky-100 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+                  className="h-8 w-8 text-amber-900 dark:text-amber-200 hover:bg-amber-200/50 rounded-lg transition-colors cursor-pointer"
                   title="Làm mới danh sách"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -371,14 +371,14 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
             </div>
 
             {/* TAB BAR 2 CHẾ ĐỘ: CHỜ ĐỐI SOÁT & SỰ CỐ THIẾU SÁCH */}
-            <div className="flex items-center gap-2 pt-1 border-t border-white/15 text-xs">
+            <div className="flex items-center gap-2 pt-2 border-t border-amber-200/70 dark:border-amber-800/40 text-xs">
               <button
                 type="button"
                 onClick={() => setActiveTab("pending")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer select-none ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer select-none border ${
                   activeTab === "pending"
-                    ? "bg-white text-sky-900 shadow-sm"
-                    : "bg-white/10 text-white/80 hover:bg-white/20"
+                    ? "bg-amber-700 text-white border-amber-700 shadow-xs"
+                    : "bg-white/75 text-stone-700 border-amber-200/80 hover:bg-white dark:bg-stone-800/70 dark:text-stone-200"
                 }`}
               >
                 <Inbox className="w-3.5 h-3.5" />
@@ -388,18 +388,18 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
               <button
                 type="button"
                 onClick={() => setActiveTab("missing")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer select-none ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer select-none border ${
                   activeTab === "missing"
-                    ? "bg-red-500 text-white shadow-sm"
+                    ? "bg-red-600 text-white border-red-600 shadow-xs"
                     : missingItems.length > 0
-                    ? "bg-red-500/25 text-red-100 hover:bg-red-500/40 border border-red-400/30"
-                    : "bg-white/10 text-white/80 hover:bg-white/20"
+                    ? "bg-red-50 text-red-700 hover:bg-red-100 border-red-200"
+                    : "bg-white/75 text-stone-700 border-amber-200/80 hover:bg-white dark:bg-stone-800/70 dark:text-stone-200"
                 }`}
               >
                 <AlertOctagon className="w-3.5 h-3.5" />
                 <span>Sự cố thiếu sách ({missingItems.length})</span>
                 {missingItems.length > 0 && activeTab !== "missing" && (
-                  <span className="w-2 h-2 rounded-full bg-red-400 animate-ping inline-block ml-0.5" />
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block ml-0.5" />
                 )}
               </button>
             </div>
@@ -408,7 +408,7 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
           {/* ======================================================== */}
           {/* 2. THANH QUÉT QR / MÃ VẠCH TRỰC TIẾP TẠI HÒM TRẢ         */}
           {/* ======================================================== */}
-          <div className="px-4 py-2 sm:px-5 bg-sky-50/70 dark:bg-sky-950/25 border-b border-sky-200/50 dark:border-sky-800/50 flex flex-col gap-2 shrink-0">
+          <div className="px-4 py-2 sm:px-5 bg-[#FDF9F3] dark:bg-stone-900/50 border-b border-amber-200/60 dark:border-amber-900/40 flex flex-col gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <QrCode className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sky-700 dark:text-sky-400" />
