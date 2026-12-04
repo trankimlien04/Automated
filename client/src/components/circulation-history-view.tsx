@@ -63,7 +63,19 @@ interface Transaction {
   drop_box_audited_by_name?: string | null;
   drop_box_proof_image?: string | null;
   return_method?: "drop_box" | "counter" | null;
+  return_channel?: string | null;
+  audit_by_name?: string | null;
 }
+
+type StatusFilterType =
+  | "all"
+  | "borrowing"
+  | "overdue"
+  | "returned"
+  | "drop_box"
+  | "missing_drop_box"
+  | "slips"
+  | "return_slips";
 
 export function CirculationHistoryView() {
   const { confirm, ConfirmDialogComponent } = useConfirm();
@@ -71,7 +83,7 @@ export function CirculationHistoryView() {
   const [borrowSlips, setBorrowSlips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "borrowing" | "overdue" | "returned" | "drop_box" | "missing_drop_box" | "slips">("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilterType>("all");
   const [bookDropModalOpen, setBookDropModalOpen] = useState(false);
   const [bookDropInitialTab, setBookDropInitialTab] = useState<"pending" | "missing">("pending");
   const [previewProofImg, setPreviewProofImg] = useState<{ url: string; urls?: string[]; title: string; reader: string; time?: string } | null>(null);
@@ -695,7 +707,7 @@ export function CirculationHistoryView() {
                       <button
                         key={k.key}
                         type="button"
-                        onClick={() => setStatusFilter(isActive ? "all" : k.key)}
+                        onClick={() => setStatusFilter(isActive ? "all" : (k.key as StatusFilterType))}
                         className={`flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           isActive ? k.activeCls : k.idleCls
                         }`}
@@ -732,7 +744,7 @@ export function CirculationHistoryView() {
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
                     <Select
                       value={viewModeValue}
-                      onValueChange={(val) => setStatusFilter(val)}
+                      onValueChange={(val) => setStatusFilter(val as StatusFilterType)}
                     >
                       <SelectTrigger className="h-9 w-full sm:w-[210px] text-xs font-semibold">
                         <div className="flex items-center gap-1.5 truncate">
@@ -749,7 +761,7 @@ export function CirculationHistoryView() {
 
                     <Select
                       value={statusDropdownValue}
-                      onValueChange={(val) => setStatusFilter(val)}
+                      onValueChange={(val) => setStatusFilter(val as StatusFilterType)}
                     >
                       <SelectTrigger className="h-9 w-full sm:w-[195px] text-xs font-medium">
                         <div className="flex items-center gap-1.5 truncate">
