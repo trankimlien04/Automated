@@ -85,14 +85,14 @@ interface Reservation {
 }
 
 const statusMap: Record<string, { label: string; cls: string; desc: string }> = {
-  waiting: { label: "Đang chờ sách về kho", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30", desc: "Xếp hàng đợi khi có sách trả về" },
-  pending: { label: "Đang chờ sách về kho", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30", desc: "Xếp hàng đợi khi có sách trả về" },
-  notified: { label: "Chờ độc giả xác nhận", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 animate-pulse font-semibold", desc: "Sách đã về kho, giữ ưu tiên 48h" },
-  accepted: { label: "Đã tạo Phiếu nháp 24h • Chờ quét tại kệ", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-semibold", desc: "Đã tạo Phiếu mượn nháp 24h, chờ độc giả đến kệ quét sách & ra quầy duyệt" },
-  ready: { label: "Đã tạo Phiếu nháp 24h • Chờ quét tại kệ", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-semibold", desc: "Đã tạo Phiếu mượn nháp 24h, chờ độc giả đến kệ quét sách & ra quầy duyệt" },
+  waiting: { label: "Đang chờ sách về kho", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30", desc: "Xếp hàng đợi FIFO khi có sách trả về" },
+  pending: { label: "Đang chờ sách về kho", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30", desc: "Xếp hàng đợi FIFO khi có sách trả về" },
+  notified: { label: "Sẵn sàng nhận sách (Giữ 48h)", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 font-semibold", desc: "Sách đã về kho, giữ suất ưu tiên 48h" },
+  accepted: { label: "Sẵn sàng nhận sách (Giữ 48h)", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-semibold", desc: "Tự động khóa giữ suất 48h kèm mã QR nhận sách tại quầy (không cộng dồn 24h)" },
+  ready: { label: "Sẵn sàng nhận sách (Giữ 48h)", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-semibold", desc: "Tự động khóa giữ suất 48h kèm mã QR nhận sách tại quầy (không cộng dồn 24h)" },
   completed: { label: "Đã giao sách", cls: "bg-muted text-muted-foreground border-muted-foreground/20", desc: "Thủ thư đã trao sách cho độc giả" },
   cancelled: { label: "Đã hủy / Nhường lượt", cls: "bg-destructive/10 text-destructive border-destructive/20", desc: "Phiếu đặt trước đã hủy" },
-  expired: { label: "Đã hết hạn", cls: "bg-muted text-muted-foreground border-muted-foreground/20", desc: "Quá 48h chưa xác nhận" },
+  expired: { label: "Đã hết hạn (Quá 48h)", cls: "bg-muted text-muted-foreground border-muted-foreground/20", desc: "Quá 48h chưa đến nhận, tự động chuyển lượt" },
 };
 
 export default function ReservationsPage() {
@@ -497,7 +497,7 @@ export default function ReservationsPage() {
                   Sách Bạn Đặt Trước (Hàng Đợi Chờ Sách Về Kho)
                 </h1>
                 <p className="text-xs text-muted-foreground max-w-2xl">
-                  Tính năng <strong>Đặt trước</strong> chỉ áp dụng khi sách <strong>đã được mượn hết trong kho</strong>. Khi có độc giả trả sách về thư viện, hệ thống sẽ tự động giữ sách ưu tiên cho bạn trong <strong>48 giờ</strong> và gửi thông báo hỏi bạn có muốn mượn không.
+                  Tính năng <strong>Đặt trước</strong> chỉ áp dụng khi sách <strong>đã được mượn hết trong kho</strong>. Khi có sách trả về, hệ thống tự động giữ suất ưu tiên <strong>48 giờ</strong> và cấp sẵn mã QR nhận sách tại quầy.
                 </p>
               </div>
 
@@ -513,19 +513,15 @@ export default function ReservationsPage() {
               </Button>
             </div>
 
-            {/* Quy trình ngắn gọn */}
-            <div className="mt-4 pt-3 border-t border-border/50 grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] text-muted-foreground">
+            {/* Quy trình ngắn gọn 2 bước */}
+            <div className="mt-4 pt-3 border-t border-border/50 grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px] text-muted-foreground">
               <div className="flex items-start gap-2">
-                <span className="font-bold text-primary shrink-0">1. Xếp hàng:</span>
-                <span>Khi sách hết bản sao, bạn đăng ký đặt trước và nhận số thứ tự trong hàng đợi.</span>
+                <span className="font-bold text-primary shrink-0">1. Xếp hàng FIFO:</span>
+                <span>Khi sách hết bản sao, bấm đặt trước để nhận số thứ tự và dự báo ngày có sách.</span>
               </div>
               <div className="flex items-start gap-2">
-                <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">2. Giữ sách 48h:</span>
-                <span>Khi sách có người trả về, hệ thống giữ sách ưu tiên và hỏi bạn có muốn mượn không.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">3. Phiếu nháp 24h & Quét tại kệ:</span>
-                <span>Khi bấm <strong>[Đồng ý mượn]</strong>, hệ thống tự động tạo <strong>Phiếu mượn nháp & khóa giữ chỗ 1 bản sao (24h)</strong>. Bạn đến kệ lấy sách, quét tem sách tại kệ rồi tới quầy Thủ thư quét duyệt mượn!</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">2. Giữ suất 48h &amp; Nhận sách:</span>
+                <span>Khi sách về kho, hệ thống tự cấp mã QR giữ chỗ 48h. Lấy sách theo Bản đồ 2D rồi ra quầy quét QR (hoặc bấm <strong>Hủy / Nhường lượt</strong>).</span>
               </div>
             </div>
           </div>
@@ -624,7 +620,7 @@ export default function ReservationsPage() {
             </Card>
           )}
 
-          {/* KHU VỰC 2: ĐÃ TẠO PHIẾU MƯỢN NHÁP & KHÓA GIỮ CHỖ 1 BẢN SAO (24H) (ACCEPTED / READY) */}
+          {/* KHU VỰC 2: SẴN SÀNG NHẬN SÁCH TẠI QUẦY — TỰ ĐỘNG KHÓA GIỮ 48H (ACCEPTED / READY) */}
           {readerReadyList.length > 0 && (
             <Card className="border-emerald-500/40 bg-emerald-500/[0.03] shadow-xs">
               <CardHeader className="pb-3 border-b border-emerald-500/20">
@@ -633,14 +629,14 @@ export default function ReservationsPage() {
                     <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                     <div>
                       <CardTitle className="font-display text-base text-emerald-800 dark:text-emerald-300">
-                        Đã Tạo Phiếu Mượn Nháp & Khóa Giữ Chỗ 1 Bản Sao 24h ({readerReadyList.length})
+                        Sẵn Sàng Nhận Sách Tại Thư Viện — Giữ Suất Ưu Tiên 48h ({readerReadyList.length})
                       </CardTitle>
                       <CardDescription className="text-xs">
-                        Sách đã được chuyển vào <strong>Phiếu mượn nháp (24h)</strong> của bạn (giống Đăng ký mượn online). Hãy đến đúng vị trí kệ lấy sách, bấm <strong>"Quét Tem Sách Tại Kệ"</strong> rồi tới quầy để Thủ thư quét duyệt mượn!
+                        Sách đã về kho và được tự động khóa giữ riêng cho bạn trong <strong>1 hạn duy nhất 48 giờ</strong> kèm mã QR nhận sách. Hãy đến đúng vị trí kệ lấy sách rồi mang ra quầy cho Thủ thư quét QR nhận sách!
                       </CardDescription>
                     </div>
                   </div>
-                  <Badge className="bg-emerald-600 text-white text-[10px]">Đã khóa giữ chỗ 24h</Badge>
+                  <Badge className="bg-emerald-600 text-white text-[10px]">Tự động giữ suất 48h</Badge>
                 </div>
               </CardHeader>
               <CardContent className="p-4 space-y-3">
@@ -664,7 +660,7 @@ export default function ReservationsPage() {
                           <h4 className="font-bold text-xs text-foreground">{resv.book_title}</h4>
                           {resv.draft_code && (
                             <Badge className="text-[10px] font-mono bg-indigo-600 text-white">
-                              Phiếu nháp: {resv.draft_code}
+                              Mã nhận sách: {resv.draft_code}
                             </Badge>
                           )}
                           {resv.copy_qr_code ? (
@@ -673,18 +669,18 @@ export default function ReservationsPage() {
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="text-[9px] bg-amber-50 text-amber-800 border-amber-300 font-semibold">
-                              🔒 Đã khóa giữ chỗ 1 bản sao (24h) • Chờ quét tại kệ
+                              🔒 Giữ suất 48h {resv.time_left_hours !== null && resv.time_left_hours !== undefined ? `(Còn ${resv.time_left_hours}h)` : ""}
                             </Badge>
                           )}
                         </div>
                         <p className="text-[11px] text-muted-foreground">
                           {resv.copy_qr_code ? (
                             <span>
-                              Bạn đã quét tem bản sao <strong>{resv.copy_qr_code}</strong> tại kệ. Hãy mang sách ra quầy đưa <strong>Mã Phiếu mượn nháp ({resv.draft_code})</strong> hoặc <strong>Thẻ độc giả</strong> để Thủ thư quét duyệt mượn!
+                              Bạn đã quét tem bản sao <strong>{resv.copy_qr_code}</strong> tại kệ. Mang sách ra quầy đưa <strong>Mã nhận sách ({resv.draft_code})</strong> hoặc <strong>Thẻ độc giả</strong> để Thủ thư quét duyệt mượn!
                             </span>
                           ) : (
                             <span>
-                              <strong>Bước 2:</strong> Đến kệ sách bên dưới tự lấy 1 bản sao và bấm <strong>"Quét Tem Sách Tại Kệ"</strong>, sau đó mang ra quầy để Thủ thư quét duyệt mượn.
+                              Đến đúng vị trí kệ bên dưới tự lấy 1 bản sao (có thể bấm <strong>"Quét Tem Sách Tại Kệ"</strong> hoặc mang thẳng sách + mã QR ra quầy cho Thủ thư quét).
                             </span>
                           )}
                         </p>

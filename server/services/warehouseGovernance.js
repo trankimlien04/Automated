@@ -6,6 +6,196 @@ const REQUEST_TYPE_LABELS = {
     restock: 'Nhập bổ sung bản sao vật lý',
     delete: 'Đề xuất thanh lý / Xóa mềm đầu sách',
     update_sensitive: 'Cập nhật thông tin định danh quan trọng (ISBN)',
+    layout_change: 'Thay đổi sơ đồ Phòng – Kệ – Ngăn',
+};
+
+const WAREHOUSE_LAYOUT_CONFIG_KEY = 'warehouse_layout_config';
+const DEFAULT_WAREHOUSE_LAYOUT = {
+    maxRoom: 3,
+    shelvesPerRoom: {},
+    racksPerShelf: {},
+};
+
+const sanitizeWarehouseLayout = (raw) => {
+    const parsed = safeJsonParse(raw) || {};
+    const maxRoom = Number.isInteger(Number(parsed.maxRoom)) && Number(parsed.maxRoom) >= 3
+        ? Math.min(50, Number(parsed.maxRoom))
+        : 3;
+
+    const shelvesPerRoom = {};
+    if (parsed.shelvesPerRoom && typeof parsed.shelvesPerRoom === 'object') {
+        for (const [k, v] of Object.entries(parsed.shelvesPerRoom)) {
+            const roomNum = parseInt(k, 10);
+            const shelfCount = parseInt(v, 10);
+            if (roomNum >= 1 && roomNum <= maxRoom && shelfCount >= 6 && shelfCount <= 50) {
+                shelvesPerRoom[roomNum] = shelfCount;
+            }
+        }
+    }
+
+    const racksPerShelf = {};
+    if (parsed.racksPerShelf && typeof parsed.racksPerShelf === 'object') {
+        for (const [k, v] of Object.entries(parsed.racksPerShelf)) {
+            const m = String(k).match(/^(\d+)_(\d+)$/);
+            const rackCount = parseInt(v, 10);
+            if (m && rackCount >= 5 && rackCount <= 20) {
+                const roomNum = parseInt(m[1], 10);
+                if (roomNum >= 1 && roomNum <= maxRoom) {
+                    racksPerShelf[k] = rackCount;
+                }
+            }
+        }
+    }
+
+    return { maxRoom, shelvesPerRoom, racksPerShelf };
+};
+
+const getApprovedWarehouseLayout = async (executor) => {
+    const conn = executor || db;
+    try {
+        const [rows] = await conn.execute(
+            'SELECT config_value FROM system_configs WHERE config_key = ? LIMIT 1',
+            [WAREHOUSE_LAYOUT_CONFIG_KEY]
+        );
+        if (rows.length === 0) {
+            return { ...DEFAULT_WAREHOUSE_LAYOUT, shelvesPerRoom: {}, racksPerShelf: {} };
+        }
+        return sanitizeWarehouseLayout(rows[0].config_value);
+    } catch {
+        return { ...DEFAULT_WAREHOUSE_LAYOUT, shelvesPerRoom: {}, racksPerShelf: {} };
+    }
+};
+
+const saveApprovedWarehouseLayout = async (connection, layoutConfig) => {
+    const sanitized = sanitizeWarehouseLayout(layoutConfig);
+    const jsonText = JSON.stringify(sanitized);
+    await connection.execute(
+        `INSERT INTO system_configs (config_key, config_value, description)
+         VALUES (?, ?, 'Cấu hình sơ đồ mặt bằng Phòng – Kệ – Ngăn thư viện đã được Chủ thư viện phê duyệt')
+         ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)`,
+        [WAREHOUSE_LAYOUT_CONFIG_KEY, jsonText]
+    );
+    return sanitized;
+};
+
+const applyWarehouseLayoutAction = async (connection, currentLayout, payload = {}) => {
+    const action = String(payload.action || '').trim();
+    const next = {
+        maxRoom: currentLayout.maxRoom,
+        shelvesPerRoom: { ...currentLayout.shelvesPerRoom },
+        racksPerShelf: { ...currentLayout.racksPerShelf },
+    };
+
+    if (action === 'add_room') {
+        const nextRoom = Math.max(next.maxRoom, Number(payload.roomNum) || next.maxRoom + 1);
+        next.maxRoom = nextRoom;
+        next.shelvesPerRoom[nextRoom] = Math.max(6, Number(next.shelvesPerRoom[nextRoom]) || 6);
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã mở rộng thêm Phòng ${pad2(nextRoom)} (kèm ${next.shelvesPerRoom[nextRoom]} kệ mặc định) vào sơ đồ thư viện`,
+        };
+    }
+
+    if (action === 'remove_room') {
+        const targetRoom = parseInt(payload.roomNum, 10) || next.maxRoom;
+        if (targetRoom <= 3) {
+            throw createExecutionError(400, 'Không thể xóa 3 phòng tiêu chuẩn mặc định (Phòng 01 - Phòng 03).');
+        }
+        const [booksInRoom] = await connection.execute(
+            "SELECT COUNT(*) AS cnt FROM books WHERE COALESCE(status, 'active') = 'active' AND location LIKE ?",
+            [`Phòng ${pad2(targetRoom)}%`]
+        );
+        if (Number(booksInRoom[0]?.cnt || 0) > 0) {
+            throw createExecutionError(409, `Phòng ${pad2(targetRoom)} đang chứa ${booksInRoom[0].cnt} đầu sách, không thể xóa.`);
+        }
+        const prevMax = next.maxRoom;
+        next.maxRoom = Math.max(3, prevMax - 1);
+        delete next.shelvesPerRoom[targetRoom];
+        delete next.shelvesPerRoom[prevMax];
+        for (const k of Object.keys(next.racksPerShelf)) {
+            if (k.startsWith(`${targetRoom}_`) || k.startsWith(`${prevMax}_`)) {
+                delete next.racksPerShelf[k];
+            }
+        }
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã thu gọn Phòng ${pad2(targetRoom)} khỏi sơ đồ mặt bằng thư viện`,
+        };
+    }
+
+    if (action === 'add_shelf') {
+        const roomNum = parseInt(payload.roomNum, 10) || 1;
+        if (roomNum < 1 || roomNum > next.maxRoom) {
+            throw createExecutionError(400, `Phòng ${pad2(roomNum)} chưa tồn tại trong sơ đồ được duyệt.`);
+        }
+        const curShelves = Number(next.shelvesPerRoom[roomNum]) || 6;
+        const nextShelf = Math.max(curShelves + 1, parseInt(payload.shelfNum, 10) || curShelves + 1);
+        next.shelvesPerRoom[roomNum] = nextShelf;
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã mở rộng thêm Kệ ${pad2(nextShelf)} vào Phòng ${pad2(roomNum)}`,
+        };
+    }
+
+    if (action === 'remove_shelf') {
+        const roomNum = parseInt(payload.roomNum, 10) || 1;
+        const curShelves = Number(next.shelvesPerRoom[roomNum]) || 6;
+        const targetShelf = parseInt(payload.shelfNum, 10) || curShelves;
+        if (targetShelf <= 6) {
+            throw createExecutionError(400, 'Mỗi phòng phải giữ tối thiểu 6 kệ tiêu chuẩn (Kệ 01 - Kệ 06).');
+        }
+        const [booksInShelf] = await connection.execute(
+            "SELECT COUNT(*) AS cnt FROM books WHERE COALESCE(status, 'active') = 'active' AND location LIKE ?",
+            [`Phòng ${pad2(roomNum)} - Kệ ${pad2(targetShelf)}%`]
+        );
+        if (Number(booksInShelf[0]?.cnt || 0) > 0) {
+            throw createExecutionError(409, `Phòng ${pad2(roomNum)} - Kệ ${pad2(targetShelf)} đang chứa ${booksInShelf[0].cnt} đầu sách, không thể xóa.`);
+        }
+        next.shelvesPerRoom[roomNum] = Math.max(6, targetShelf - 1);
+        delete next.racksPerShelf[`${roomNum}_${targetShelf}`];
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã thu gọn Kệ ${pad2(targetShelf)} khỏi Phòng ${pad2(roomNum)}`,
+        };
+    }
+
+    if (action === 'add_rack') {
+        const roomNum = parseInt(payload.roomNum, 10) || 1;
+        const shelfNum = parseInt(payload.shelfNum, 10) || 1;
+        const key = `${roomNum}_${shelfNum}`;
+        const curRacks = Number(next.racksPerShelf[key]) || 5;
+        const nextRack = Math.max(curRacks + 1, parseInt(payload.rackNum, 10) || curRacks + 1);
+        next.racksPerShelf[key] = nextRack;
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã mở rộng thêm Ngăn ${pad2(nextRack)} trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`,
+        };
+    }
+
+    if (action === 'remove_rack') {
+        const roomNum = parseInt(payload.roomNum, 10) || 1;
+        const shelfNum = parseInt(payload.shelfNum, 10) || 1;
+        const key = `${roomNum}_${shelfNum}`;
+        const curRacks = Number(next.racksPerShelf[key]) || 5;
+        const targetRack = parseInt(payload.rackNum, 10) || curRacks;
+        if (targetRack <= 5) {
+            throw createExecutionError(400, 'Mỗi kệ phải giữ tối thiểu 5 ngăn tiêu chuẩn (Ngăn 01 - Ngăn 05).');
+        }
+        const [booksInRack] = await connection.execute(
+            "SELECT COUNT(*) AS cnt FROM books WHERE COALESCE(status, 'active') = 'active' AND location = ?",
+            [`Phòng ${pad2(roomNum)} - Kệ ${pad2(shelfNum)} - Ngăn ${pad2(targetRack)}`]
+        );
+        if (Number(booksInRack[0]?.cnt || 0) > 0) {
+            throw createExecutionError(409, `Ngăn ${pad2(targetRack)} đang chứa ${booksInRack[0].cnt} đầu sách, không thể xóa.`);
+        }
+        next.racksPerShelf[key] = Math.max(5, targetRack - 1);
+        return {
+            nextLayout: sanitizeWarehouseLayout(next),
+            summaryMessage: `Đã thu gọn Ngăn ${pad2(targetRack)} trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`,
+        };
+    }
+
+    throw createExecutionError(400, `Thao tác sơ đồ kho không hợp lệ: ${action}`);
 };
 
 const pad2 = (n) => (Number(n) < 10 ? `0${Number(n)}` : String(n));
@@ -664,6 +854,18 @@ const executeApprovedRequest = async (connection, { request, detail, reviewerId 
         };
     }
 
+    if (request.request_type === 'layout_change') {
+        const beforeSnapshot = await getApprovedWarehouseLayout(connection);
+        const { nextLayout, summaryMessage } = await applyWarehouseLayoutAction(connection, beforeSnapshot, payload);
+        const savedLayout = await saveApprovedWarehouseLayout(connection, nextLayout);
+        return {
+            beforeSnapshot,
+            afterSnapshot: savedLayout,
+            touchedBookIds: [],
+            summaryMessage,
+        };
+    }
+
     throw createExecutionError(400, `Loại phiếu đề xuất không được hỗ trợ: ${request.request_type}`);
 };
 
@@ -680,5 +882,8 @@ module.exports = {
     buildBookSnapshot,
     createWarehouseRequest,
     executeApprovedRequest,
+    sanitizeWarehouseLayout,
+    getApprovedWarehouseLayout,
+    saveApprovedWarehouseLayout,
 };
 

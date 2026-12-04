@@ -208,15 +208,15 @@ export default function AccountsPage() {
 
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
-                <Button className="gap-2 shrink-0">
-                  <UserPlus className="h-4 w-4" /> Thêm tài khoản mặc định
+                <Button className="gap-2 shrink-0 cursor-pointer">
+                  <UserPlus className="h-4 w-4" /> Cấp tài khoản mới
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle className="font-display">Tạo tài khoản mới</DialogTitle>
+                  <DialogTitle className="font-display">Cấp tài khoản mới</DialogTitle>
                   <DialogDescription>
-                    Tạo tài khoản mặc định cho Thủ thư để đăng nhập quản lý hoặc cấp tài khoản Độc giả trực tiếp.
+                    Cấp mới tài khoản đăng nhập hệ thống cho Thủ thư, Độc giả hoặc nhân sự quản trị theo phân quyền.
                   </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleCreateAccount} className="grid gap-3 mt-2">
@@ -227,23 +227,31 @@ export default function AccountsPage() {
                       <p className="text-[11px] text-destructive mt-1">Email không đúng định dạng (Ví dụ: user@example.com)</p>
                     )}
                   </div>
-                  <div className="relative">
-                    <Input 
-                      placeholder="Mật khẩu đăng nhập mặc định" 
-                      type={showNewPassword ? "text" : "password"} 
-                      value={newPassword} 
-                      onChange={(e) => setNewPassword(e.target.value)} 
-                      className="pr-10"
-                      required 
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                      aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                    >
-                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                  <div>
+                    <div className="relative">
+                      <Input 
+                        placeholder="Mật khẩu đăng nhập mặc định (tối thiểu 6 ký tự)" 
+                        type={showNewPassword ? "text" : "password"} 
+                        value={newPassword} 
+                        onChange={(e) => setNewPassword(e.target.value)} 
+                        className="pr-10"
+                        minLength={6}
+                        required 
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                      >
+                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {newPassword && newPassword.length < 6 && (
+                      <p className="text-[11px] text-destructive mt-1">
+                        Mật khẩu phải có tối thiểu 6 ký tự
+                      </p>
+                    )}
                   </div>
                   <div>
                     <Input

@@ -478,26 +478,26 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
         <DialogContent className="max-w-[720px] w-[95vw] sm:w-full p-0 overflow-hidden rounded-2xl shadow-2xl border border-sky-500/30 max-h-[88vh] flex flex-col bg-background">
           
           {/* ======================================================== */}
-          {/* PHẦN A: HEADER GỌN GÀNG VỚI THANH TIẾN TRÌNH 3 BƯỚC       */}
+          {/* PHẦN A: HEADER PASTEL ẤM ĐỒNG BỘ PHONG CÁCH THƯ VIỆN      */}
           {/* ======================================================== */}
-          <div className="bg-gradient-to-r from-sky-700 via-blue-700 to-indigo-800 px-4 py-3 sm:px-5 sm:py-3.5 text-white relative shrink-0">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="h-8 w-8 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/25 shadow-xs">
-                  <Inbox className="w-4 h-4 text-sky-100" />
+          <div className="bg-gradient-to-r from-[#FDF6EC] via-[#FBF0E0] to-[#F5E4CC] dark:from-amber-950/50 dark:via-stone-900 dark:to-amber-950/40 px-4 py-3 sm:px-5 sm:py-3.5 text-stone-900 dark:text-amber-50 relative shrink-0 border-b border-amber-200/80 dark:border-amber-800/40">
+            <div className="flex items-center justify-between gap-3 pr-6">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-9 w-9 rounded-xl bg-amber-600/15 flex items-center justify-center shrink-0 border border-amber-500/25 shadow-2xs">
+                  <Inbox className="w-4.5 h-4.5 text-amber-800 dark:text-amber-300" />
                 </div>
                 <div className="min-w-0">
-                  <DialogTitle className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+                  <DialogTitle className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-amber-50 tracking-tight truncate">
                     Ghi Nhận Trả Sách Ngoài Giờ
                   </DialogTitle>
-                  <DialogDescription className="text-sky-100/90 text-[11px] truncate mt-0.5">
+                  <DialogDescription className="text-stone-600 dark:text-amber-200/75 text-[11px] truncate mt-0.5">
                     Hòm trả ngoại tuyến 24/7 • Ghi nhận mốc giờ gửi tạm tính để đối soát
                   </DialogDescription>
                 </div>
               </div>
 
               <div className="shrink-0 hidden xs:block">
-                <Badge variant="outline" className="bg-white/10 text-sky-100 border-white/20 text-[10px] font-medium">
+                <Badge variant="outline" className="bg-white/75 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300/80 text-[10px] font-semibold">
                   24/7 Self-Service
                 </Badge>
               </div>
@@ -505,15 +505,15 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
 
             {/* Stepper: 3 bước tiến trình thông minh */}
             {!receiptData && (
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2.5 pt-2 border-t border-white/15 text-[11px]">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2.5 pt-2.5 border-t border-amber-200/70 dark:border-amber-800/40 text-[11px]">
                 {/* Bước 1 */}
-                <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg transition-all ${
+                <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all border ${
                   step1Done
-                    ? "bg-emerald-500/25 text-emerald-100 border border-emerald-400/30"
-                    : "bg-white/10 text-white/90"
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800"
+                    : "bg-white/80 text-stone-700 border-amber-200/70 dark:bg-stone-800/70 dark:text-stone-200 dark:border-stone-700"
                 }`}>
                   <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                    step1Done ? "bg-emerald-400 text-slate-900" : "bg-white/20 text-white"
+                    step1Done ? "bg-emerald-600 text-white" : "bg-amber-700/15 text-amber-900 dark:text-amber-200"
                   }`}>
                     {step1Done ? "✓" : "1"}
                   </span>
@@ -526,15 +526,15 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                 </div>
 
                 {/* Bước 2 */}
-                <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg transition-all ${
+                <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all border ${
                   step2Done
-                    ? "bg-emerald-500/25 text-emerald-100 border border-emerald-400/30"
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800"
                     : step1Done
-                    ? "bg-amber-400/20 text-amber-100 border border-amber-300/30"
-                    : "bg-white/10 text-white/60"
+                    ? "bg-amber-100/90 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700"
+                    : "bg-white/60 text-stone-500 border-amber-200/50 dark:bg-stone-800/40 dark:text-stone-400 dark:border-stone-800"
                 }`}>
                   <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                    step2Done ? "bg-emerald-400 text-slate-900" : "bg-white/20 text-white"
+                    step2Done ? "bg-emerald-600 text-white" : "bg-amber-700/15 text-amber-900 dark:text-amber-200"
                   }`}>
                     {step2Done ? "✓" : "2"}
                   </span>
@@ -547,13 +547,13 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                 </div>
 
                 {/* Bước 3 */}
-                <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg transition-all ${
+                <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all border ${
                   isFormValid
-                    ? "bg-sky-400/25 text-sky-100 border border-sky-300/40"
-                    : "bg-white/10 text-white/50"
+                    ? "bg-amber-100/90 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700"
+                    : "bg-white/60 text-stone-500 border-amber-200/50 dark:bg-stone-800/40 dark:text-stone-400 dark:border-stone-800"
                 }`}>
                   <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                    isFormValid ? "bg-sky-400 text-slate-900" : "bg-white/20 text-white/60"
+                    isFormValid ? "bg-amber-700 text-white" : "bg-amber-700/15 text-amber-900/70 dark:text-amber-200/70"
                   }`}>
                     3
                   </span>
@@ -1162,9 +1162,9 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                         variant="outline"
                         size="sm"
                         onClick={startProofCamera}
-                        className="flex-1 h-9 text-xs font-semibold gap-1.5 border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+                        className="flex-1 h-9 text-xs font-semibold gap-1.5 border-amber-300/90 bg-amber-50/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:bg-amber-950/30"
                       >
-                        <Camera className="w-4 h-4 text-sky-600" />
+                        <Camera className="w-4 h-4 text-amber-700 dark:text-amber-300" />
                         Bật Camera chụp ảnh
                       </Button>
                       <Button
@@ -1172,9 +1172,9 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                         variant="outline"
                         size="sm"
                         onClick={() => proofFileInputRef.current?.click()}
-                        className="flex-1 h-9 text-xs font-semibold gap-1.5 border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+                        className="flex-1 h-9 text-xs font-semibold gap-1.5 border-amber-300/90 bg-amber-50/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:bg-amber-950/30"
                       >
-                        <Upload className="w-4 h-4 text-sky-600" />
+                        <Upload className="w-4 h-4 text-amber-700 dark:text-amber-300" />
                         Tải ảnh minh chứng
                       </Button>
                     </div>
@@ -1196,7 +1196,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                 <div className="rounded-xl border border-border p-3.5 space-y-2.5 bg-card/60 shadow-2xs">
                   <div className="flex items-center justify-between pb-1 border-b border-border">
                     <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                      <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                       Bước 3: Ghi chú tình trạng & Xác nhận
                     </span>
                     <span className="text-[10px] text-muted-foreground font-medium">Tùy chọn</span>
@@ -1209,7 +1209,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                     className="text-xs h-14 resize-none"
                   />
 
-                  <div className="p-2 rounded-lg bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-900/60 text-[11px] text-sky-900 dark:text-sky-300 leading-relaxed flex items-start gap-1.5">
+                  <div className="p-2.5 rounded-lg bg-[#FDF6EC] dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/50 text-[11px] text-stone-700 dark:text-amber-100/85 leading-relaxed flex items-start gap-1.5">
                     <span className="shrink-0 font-bold">💡</span>
                     <span>
                       <strong>Quy trình chốt mốc trả:</strong> Hệ thống lưu thời điểm gửi và ảnh minh chứng ngay lập tức. Sáng mai khi Thủ thư mở hòm kiểm đếm sẽ có <strong>Thông báo chuông + Email biên lai</strong> gửi về tài khoản của bạn.
@@ -1298,7 +1298,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
                     disabled={!isFormValid}
                     className={`h-8 px-3 text-xs font-bold gap-1.5 shadow-xs transition-all ${
                       isFormValid
-                        ? "bg-sky-600 hover:bg-sky-700 text-white"
+                        ? "bg-amber-700 hover:bg-amber-800 text-white"
                         : "bg-muted text-muted-foreground opacity-60 cursor-not-allowed"
                     }`}
                   >

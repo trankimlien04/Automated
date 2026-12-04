@@ -32,8 +32,9 @@ import {
 import api from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { fetchLibraryLayoutConfig } from "@/components/library-mini-map-modal";
 
-type RequestType = "create" | "import" | "restock" | "delete" | "update_sensitive";
+type RequestType = "create" | "import" | "restock" | "delete" | "update_sensitive" | "layout_change";
 type RequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "completed";
 
 interface BookRequestApproval {
@@ -109,6 +110,11 @@ const TYPE_META: Record<RequestType, { label: string; colorClass: string; icon: 
     label: "Đổi định danh (ISBN)",
     colorClass: "border-purple-500/40 text-purple-700 dark:text-purple-300 bg-purple-500/10",
     icon: ShieldCheck,
+  },
+  layout_change: {
+    label: "Sơ đồ Phòng – Kệ – Ngăn",
+    colorClass: "border-cyan-500/40 text-cyan-700 dark:text-cyan-300 bg-cyan-500/10",
+    icon: Layers,
   },
 };
 
@@ -197,6 +203,9 @@ export default function BookRequestsPage() {
         review_note: reviewNote.trim(),
       });
       toast.success(res.data?.message || "Xử lý phiếu đề xuất thành công!");
+      if (decision === "approved" && selectedRequest.request_type === "layout_change") {
+        void fetchLibraryLayoutConfig();
+      }
       setDetailModalOpen(false);
       await fetchRequests();
     } catch (error: any) {
@@ -358,7 +367,7 @@ export default function BookRequestsPage() {
         <CardHeader className="pb-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-base font-semibold">Danh sách Phiếu đề xuất nhập / sửa / thanh lý kho</CardTitle>
+              <CardTitle className="text-base font-semibold">Danh sách Phiếu đề xuất kho sách</CardTitle>
               <CardDescription className="text-xs">
                 Hiển thị {filteredRequests.length} / {requests.length} phiếu theo bộ lọc hiện tại.
               </CardDescription>
@@ -396,6 +405,7 @@ export default function BookRequestsPage() {
                   <SelectItem value="import">Nhập Excel hàng loạt</SelectItem>
                   <SelectItem value="delete">Thanh lý (Xóa mềm)</SelectItem>
                   <SelectItem value="update_sensitive">Đổi định danh ISBN</SelectItem>
+                  <SelectItem value="layout_change">Sơ đồ Phòng – Kệ – Ngăn</SelectItem>
                 </SelectContent>
               </Select>
             </div>

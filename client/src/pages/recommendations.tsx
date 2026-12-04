@@ -351,6 +351,15 @@ export default function RecommendationsPage() {
     } catch (e) {}
   };
 
+  useEffect(() => {
+    const onPrefsUpdated = () => {
+      loadMetadata();
+      fetchRecommendations(activeMode, false, selectedCategoryFilter, activeSearchQuery, selectedMoods, selectedDuration);
+    };
+    window.addEventListener("athenaeum-preferences-updated", onPrefsUpdated);
+    return () => window.removeEventListener("athenaeum-preferences-updated", onPrefsUpdated);
+  }, [activeMode, selectedCategoryFilter, activeSearchQuery, selectedMoods, selectedDuration]);
+
   const fetchTrendingInsights = async () => {
     try {
       const response = await api.get("/recommendations/trending");
@@ -886,19 +895,26 @@ export default function RecommendationsPage() {
                     {b.category_name || "Chung"}
                   </Badge>
 
-                  {/* Match Score Badge with Gradient */}
-                  <Badge 
-                    className={`absolute top-2.5 right-2.5 border-0 shadow-sm text-[10px] font-bold gap-1 px-2 py-0.5 ${
-                      b.match_score >= 90 
-                        ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white animate-pulse" 
-                        : b.match_score >= 80 
-                        ? "bg-primary text-primary-foreground" 
-                        : "bg-muted/90 text-foreground"
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3 text-gold" />
-                    {b.match_score}% Phù hợp
-                  </Badge>
+                  {/* Match Score Badge (only show % when personalized/queried; Cold-Start shows Top nổi bật) */}
+                  {b.recommendation_source === "cold_start_popularity" ? (
+                    <Badge className="absolute top-2.5 right-2.5 border-0 shadow-sm text-[10px] font-bold gap-1 px-2 py-0.5 bg-amber-600/95 text-white">
+                      <TrendingUp className="h-3 w-3" />
+                      Top nổi bật
+                    </Badge>
+                  ) : (
+                    <Badge 
+                      className={`absolute top-2.5 right-2.5 border-0 shadow-sm text-[10px] font-bold gap-1 px-2 py-0.5 ${
+                        b.match_score >= 90 
+                          ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white animate-pulse" 
+                          : b.match_score >= 80 
+                          ? "bg-primary text-primary-foreground" 
+                          : "bg-muted/90 text-foreground"
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3 text-gold" />
+                      {b.match_score}% Phù hợp
+                    </Badge>
+                  )}
 
                   {/* Secondary status badge at bottom of cover if reading or read */}
                   {b.badge_label && (
@@ -1253,9 +1269,15 @@ export default function RecommendationsPage() {
                   <Badge variant="secondary" className="text-xs">
                     {selectedBookForDetail.category_name || "Tài liệu thư viện"}
                   </Badge>
-                  <Badge className="bg-primary text-primary-foreground text-xs gap-1">
-                    <Sparkles className="h-3 w-3 text-gold" /> {selectedBookForDetail.match_score}% Phù hợp
-                  </Badge>
+                  {selectedBookForDetail.recommendation_source === "cold_start_popularity" ? (
+                    <Badge className="bg-amber-600 text-white text-xs gap-1">
+                      <TrendingUp className="h-3 w-3" /> Đề xuất nổi bật
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-primary text-primary-foreground text-xs gap-1">
+                      <Sparkles className="h-3 w-3 text-gold" /> {selectedBookForDetail.match_score}% Phù hợp
+                    </Badge>
+                  )}
                   <span className={selectedBookForDetail.available_copies > 0 ? "text-emerald-600 font-semibold text-xs flex items-center gap-1" : "text-destructive font-semibold text-xs flex items-center gap-1"}>
                     <span className={`h-2 w-2 rounded-full ${selectedBookForDetail.available_copies > 0 ? "bg-emerald-500" : "bg-destructive"}`} />
                     {selectedBookForDetail.available_copies > 0 ? `Còn ${selectedBookForDetail.available_copies}/${selectedBookForDetail.total_copies} cuốn sẵn sàng` : "Tạm hết sách"}

@@ -536,7 +536,7 @@ async function initOwnerAndConfigTables() {
                 CREATE TABLE IF NOT EXISTS book_requests (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     request_code VARCHAR(40) UNIQUE NULL,
-                    request_type ENUM('create', 'import', 'restock', 'delete', 'update_sensitive') NOT NULL,
+                    request_type ENUM('create', 'import', 'restock', 'delete', 'update_sensitive', 'layout_change') NOT NULL,
                     status ENUM('pending', 'approved', 'rejected', 'cancelled', 'completed') DEFAULT 'pending',
                     title VARCHAR(255) NULL,
                     reason TEXT NULL,
@@ -551,6 +551,26 @@ async function initOwnerAndConfigTables() {
                     FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
             `);
+
+            // Đảm bảo ENUM request_type hỗ trợ 'layout_change' (Maker-Checker sơ đồ Phòng - Kệ - Ngăn)
+            try {
+                await db.execute(`
+                    ALTER TABLE book_requests
+                    MODIFY COLUMN request_type ENUM('create', 'import', 'restock', 'delete', 'update_sensitive', 'layout_change') NOT NULL
+                `);
+            } catch (err) {
+                console.warn('⚠️ Bỏ qua nâng cấp ENUM book_requests.request_type:', err.message);
+            }
+
+            // Khởi tạo cấu hình sơ đồ mặt bằng kho mặc định nếu chưa có
+            try {
+                await db.execute(
+                    `INSERT IGNORE INTO system_configs (config_key, config_value, description)
+                     VALUES ('warehouse_layout_config', '{"maxRoom":3,"shelvesPerRoom":{},"racksPerShelf":{}}', 'Cấu hình sơ đồ mặt bằng Phòng – Kệ – Ngăn thư viện đã được Chủ thư viện phê duyệt')`
+                );
+            } catch (err) {
+                console.warn('⚠️ Không thể khởi tạo warehouse_layout_config:', err.message);
+            }
 
             await db.execute(`
                 CREATE TABLE IF NOT EXISTS book_request_details (

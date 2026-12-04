@@ -490,6 +490,13 @@ exports.createUser = async (req, res) => {
             return res.status(400).json({ message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
         }
 
+        // RBAC enforcement: Librarian can ONLY create Reader accounts at counter
+        if (req.user && req.user.role === 'librarian' && role !== 'reader') {
+            return res.status(403).json({
+                message: 'Thủ thư chỉ có quyền cấp tài khoản Độc giả tại quầy, không được tạo tài khoản nội bộ!'
+            });
+        }
+
         // RBAC enforcement: Admin cannot create Owner or peer Admin accounts (only Owner can)
         if (req.user && req.user.role === 'admin' && ['admin', 'owner'].includes(role)) {
             return res.status(403).json({

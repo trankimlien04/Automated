@@ -7,14 +7,14 @@ const { toLocalDateString } = require('../utils/dateUtils');
 const collaborativeEngine = require('../services/collaborativeEngine');
 
 /**
- * Helper: Tự động tạo hoặc thêm sách đặt trước (khi độc giả bấm "Đồng ý mượn")
- * vào Phiếu mượn nháp 24h (borrow_drafts + borrow_draft_items) giống hệt luồng Đăng ký mượn online.
- * Quy trình thống nhất: Đồng ý mượn -> Tạo Phiếu mượn nháp & Khóa giữ chỗ 1 bản sao (24h)
- * -> Độc giả đến kệ lấy sách & Quét Tem Sách Tại Kệ -> Tới quầy Thủ thư quét duyệt mượn!
+ * Helper: Tự động tạo hoặc thêm sách đặt trước đã đến lượt
+ * vào Phiếu mượn nháp gắn đúng 1 mốc thời hạn giữ chỗ duy nhất (48h cho đặt trước, không cộng dồn thêm 24h).
+ * Quy trình tinh gọn: Sách về kho -> Tự động khóa giữ chỗ 48h & cấp mã QR nhận sách (DRAFT-BRW-...)
+ * -> Độc giả tự đến kệ lấy sách (xem Mini Map 2D) -> Ra quầy Thủ thư quét QR duyệt mượn!
  */
-async function ensureDraftForAcceptedReservation(conn, userId, bookId, notes = 'Chuyển từ Đặt trước sách') {
+async function ensureDraftForAcceptedReservation(conn, userId, bookId, notes = 'Chuyển từ Đặt trước sách', customExpiresAt = null) {
     const [activeDrafts] = await conn.execute(
-        `SELECT id, draft_code FROM borrow_drafts WHERE user_id = ? AND status = 'pending' AND expires_at > NOW() ORDER BY id DESC LIMIT 1`,
+        `SELECT id, draft_code, expires_at FROM borrow_drafts WHERE user_id = ? AND status = 'pending' AND expires_at > NOW() ORDER BY id DESC LIMIT 1`,
         [userId]
     );
 
@@ -24,16 +24,31 @@ async function ensureDraftForAcceptedReservation(conn, userId, bookId, notes = '
     if (activeDrafts.length > 0) {
         draftId = activeDrafts[0].id;
         draftCode = activeDrafts[0].draft_code;
-        // Giữ nguyên thời hạn expires_at ban đầu của phiếu nháp, không reset lại 24h mỗi lần đồng bộ nền
+        // Nếu phiếu nháp hiện tại hết hạn sớm hơn hạn giữ 48h của suất đặt trước thì đồng bộ theo hạn 48h (không cộng dồn)
+        if (customExpiresAt && activeDrafts[0].expires_at && new Date(activeDrafts[0].expires_at) < new Date(customExpiresAt)) {
+            await conn.execute(
+                `UPDATE borrow_drafts SET expires_at = ? WHERE id = ?`,
+                [customExpiresAt, draftId]
+            );
+        }
     } else {
         const randomSalt = Math.floor(100 + Math.random() * 900);
         draftCode = `DRAFT-BRW-${Date.now().toString().slice(-5)}${randomSalt}-${userId}`;
-        const [draftRes] = await conn.execute(
-            `INSERT INTO borrow_drafts (draft_code, user_id, status, notes, expires_at)
-             VALUES (?, ?, 'pending', ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))`,
-            [draftCode, userId, notes]
-        );
-        draftId = draftRes.insertId;
+        if (customExpiresAt) {
+            const [draftRes] = await conn.execute(
+                `INSERT INTO borrow_drafts (draft_code, user_id, status, notes, expires_at)
+                 VALUES (?, ?, 'pending', ?, ?)`,
+                [draftCode, userId, notes, customExpiresAt]
+            );
+            draftId = draftRes.insertId;
+        } else {
+            const [draftRes] = await conn.execute(
+                `INSERT INTO borrow_drafts (draft_code, user_id, status, notes, expires_at)
+                 VALUES (?, ?, 'pending', ?, DATE_ADD(NOW(), INTERVAL 48 HOUR))`,
+                [draftCode, userId, notes]
+            );
+            draftId = draftRes.insertId;
+        }
     }
 
     const [existItems] = await conn.execute(
@@ -61,14 +76,41 @@ async function ensureDraftForAcceptedReservation(conn, userId, bookId, notes = '
  */
 async function syncWaitingReservationsWithStock() {
     try {
-        // BƯỚC A: Đảm bảo mọi phiếu đặt trước đang ở trạng thái 'accepted' (và chưa hết hạn 24h) đều nằm trong Phiếu mượn nháp của độc giả
+        // BƯỚC A: Tự động nâng cấp mọi phiếu cũ còn ở trạng thái 'notified' (chưa hết hạn) sang 'accepted'
+        // và đảm bảo mọi phiếu 'accepted' đều đã có sẵn Phiếu mượn nháp QR khớp hạn 48h
+        const [legacyNotified] = await db.execute(`
+            SELECT id, user_id, book_id, expires_at
+            FROM reservations
+            WHERE status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())
+        `);
+        for (const leg of legacyNotified) {
+            const holdExp = leg.expires_at ? new Date(leg.expires_at) : new Date(Date.now() + 48 * 3600 * 1000);
+            await db.execute(
+                `UPDATE reservations SET status = 'accepted', expires_at = ? WHERE id = ? AND status = 'notified'`,
+                [holdExp, leg.id]
+            );
+            await ensureDraftForAcceptedReservation(
+                db,
+                leg.user_id,
+                leg.book_id,
+                `Tự động tạo từ Đặt trước sách #RES-${leg.id}`,
+                holdExp
+            );
+        }
+
         const [acceptedResvs] = await db.execute(`
-            SELECT id, user_id, book_id
+            SELECT id, user_id, book_id, expires_at
             FROM reservations
             WHERE status = 'accepted' AND (expires_at IS NULL OR expires_at > NOW())
         `);
         for (const acc of acceptedResvs) {
-            await ensureDraftForAcceptedReservation(db, acc.user_id, acc.book_id);
+            await ensureDraftForAcceptedReservation(
+                db,
+                acc.user_id,
+                acc.book_id,
+                `Tự động tạo từ Đặt trước sách #RES-${acc.id}`,
+                acc.expires_at ? new Date(acc.expires_at) : null
+            );
         }
 
         // BƯỚC B: Kiểm tra các sách đang có người chờ ('waiting', 'pending') hoặc đang giữ chỗ
@@ -118,20 +160,29 @@ async function syncWaitingReservationsWithStock() {
                 `, [bookId]);
 
                 for (const w of waiters) {
+                    const holdExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                     await db.execute(`
                         UPDATE reservations
-                        SET status = 'notified',
+                        SET status = 'accepted',
                             notified_at = NOW(),
-                            expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR)
+                            expires_at = ?
                         WHERE id = ?
-                    `, [w.id]);
+                    `, [holdExpiresAt, w.id]);
+
+                    const { draftCode } = await ensureDraftForAcceptedReservation(
+                        db,
+                        w.user_id,
+                        bookId,
+                        `Tự động tạo từ Đặt trước sách #RES-${w.id}`,
+                        holdExpiresAt
+                    );
 
                     await dispatchReservationReadyNotification({
                         userId: w.user_id,
                         reservationId: w.id,
                         bookTitle: wb.book_title,
-                        expiresAt: new Date(Date.now() + 48 * 3600 * 1000),
-                        inAppMessage: `Cuốn sách "${wb.book_title}" bạn đặt trước hiện đã có bản sao sẵn sàng tại thư viện và đang được giữ ưu tiên cho bạn trong 48 giờ. Hãy vào mục "Đặt trước sách" để bấm [Đồng ý mượn & Tạo Phiếu nháp 24h] nhé!`,
+                        expiresAt: holdExpiresAt,
+                        inAppMessage: `Cuốn sách "${wb.book_title}" bạn đặt trước đã có bản sao sẵn sàng! Hệ thống đã tự động khóa giữ suất ưu tiên 48 giờ và cấp sẵn mã nhận sách (${draftCode}). Bạn chỉ cần đến đúng kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhận sách (hoặc bấm Hủy nếu không còn nhu cầu).`,
                     });
                     activeHoldCount++;
                 }
@@ -148,6 +199,7 @@ async function syncWaitingReservationsWithStock() {
         console.error('Lỗi đồng bộ hàng đợi đặt trước với tồn kho:', err);
     }
 }
+exports.ensureDraftForAcceptedReservation = ensureDraftForAcceptedReservation;
 exports.syncWaitingReservationsWithStock = syncWaitingReservationsWithStock;
 
 exports.createReservation = async (req, res) => {
@@ -453,11 +505,11 @@ exports.respondReservation = async (req, res) => {
                     });
                 }
 
-                // ĐỘC GIẢ ĐỒNG Ý MƯỢN:
-                // Quy về luồng chuẩn giống Đăng ký mượn online:
-                // Tạo Phiếu mượn nháp & Khóa giữ chỗ 1 bản sao (24h) -> Độc giả đến kệ lấy sách quét tem -> Tới quầy Thủ thư quét duyệt mượn!
+                // Tương thích ngược nếu còn phiếu ở trạng thái 'notified' cũ:
+                // Chuyển sang 'accepted' và GIỮ NGUYÊN expires_at 48h hiện có (không cộng dồn thêm 24h)
+                const keptExpiresAt = resv.expires_at ? new Date(resv.expires_at) : new Date(Date.now() + 48 * 3600 * 1000);
                 await connection.execute(
-                    'UPDATE reservations SET status = "accepted", expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE id = ?',
+                    'UPDATE reservations SET status = "accepted", expires_at = COALESCE(expires_at, DATE_ADD(NOW(), INTERVAL 48 HOUR)) WHERE id = ?',
                     [id]
                 );
 
@@ -465,7 +517,8 @@ exports.respondReservation = async (req, res) => {
                     connection,
                     resv.user_id,
                     resv.book_real_id,
-                    `Tạo từ Đặt trước sách #RES-${id}`
+                    `Tạo từ Đặt trước sách #RES-${id}`,
+                    keptExpiresAt
                 );
 
                 // Gửi thông báo cho độc giả
@@ -514,8 +567,16 @@ exports.respondReservation = async (req, res) => {
                     const nextUser = nextWaiters[0];
                     const nextExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                     await connection.execute(
-                        'UPDATE reservations SET status = "notified", notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) WHERE id = ?',
-                        [nextUser.id]
+                        'UPDATE reservations SET status = "accepted", notified_at = NOW(), expires_at = ? WHERE id = ?',
+                        [nextExpiresAt, nextUser.id]
+                    );
+
+                    const { draftCode: nextDraftCode } = await ensureDraftForAcceptedReservation(
+                        connection,
+                        nextUser.user_id,
+                        resv.book_real_id,
+                        `Tự động tạo từ Đặt trước sách #RES-${nextUser.id}`,
+                        nextExpiresAt
                     );
 
                     // Gửi thông báo cho người tiếp theo
@@ -523,8 +584,8 @@ exports.respondReservation = async (req, res) => {
                         'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "reminder")',
                         [
                             nextUser.user_id,
-                            '🎉 Sách bạn đặt trước đã có mặt tại thư viện!',
-                            `Cuốn sách "${resv.book_title}" bạn đặt trước vừa được người đặt trước nhường lại. Thư viện đang giữ sách ưu tiên cho bạn trong vòng 48 giờ. Bạn có muốn mượn cuốn sách này không? Hãy vào mục "Đặt trước sách" để xác nhận mượn nhé!`
+                            '🎉 Sách bạn đặt trước đã sẵn sàng tại thư viện!',
+                            `Cuốn sách "${resv.book_title}" bạn đặt trước vừa được nhường lượt. Hệ thống đã tự động giữ suất ưu tiên 48 giờ và cấp sẵn mã nhận sách (${nextDraftCode}). Hãy đến đúng kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhận sách!`
                         ]
                     );
 
@@ -645,16 +706,24 @@ exports.cancelReservation = async (req, res) => {
                     const nextUser = nextWaiters[0];
                     const nextExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                     await connection.execute(
-                        'UPDATE reservations SET status = "notified", notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) WHERE id = ?',
-                        [nextUser.id]
+                        'UPDATE reservations SET status = "accepted", notified_at = NOW(), expires_at = ? WHERE id = ?',
+                        [nextExpiresAt, nextUser.id]
+                    );
+
+                    const { draftCode: nextDraftCode } = await ensureDraftForAcceptedReservation(
+                        connection,
+                        nextUser.user_id,
+                        resv.book_real_id,
+                        `Tự động tạo từ Đặt trước sách #RES-${nextUser.id}`,
+                        nextExpiresAt
                     );
 
                     await connection.execute(
                         'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "reminder")',
                         [
                             nextUser.user_id,
-                            '🎉 Sách bạn đặt trước đã có mặt tại thư viện!',
-                            `Cuốn sách "${resv.book_title}" bạn đặt trước vừa có sẵn tại thư viện. Thư viện đang giữ sách ưu tiên cho bạn trong vòng 48 giờ. Bạn có muốn mượn cuốn sách này không? Hãy vào mục "Đặt trước sách" để xác nhận nhé!`
+                            '🎉 Sách bạn đặt trước đã sẵn sàng tại thư viện!',
+                            `Cuốn sách "${resv.book_title}" bạn đặt trước vừa có sẵn tại thư viện. Hệ thống đã tự động giữ suất ưu tiên 48 giờ và cấp sẵn mã nhận sách (${nextDraftCode}). Hãy đến đúng kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhận sách!`
                         ]
                     );
                     nextPromotedReservation = {

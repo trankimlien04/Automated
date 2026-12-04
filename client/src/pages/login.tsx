@@ -200,6 +200,11 @@ export default function LoginPage() {
       return;
     }
 
+    if (password.length < 6) {
+      toast.error("Mật khẩu phải có tối thiểu 6 ký tự");
+      return;
+    }
+
     const submittedEmail = email.trim();
     setLoading(true);
     try {
@@ -707,7 +712,7 @@ export default function LoginPage() {
 
                       <div className="space-y-1.5">
                         <Label htmlFor="reg-password" className="text-xs font-semibold">
-                          Mật khẩu
+                          Mật khẩu (tối thiểu 6 ký tự)
                         </Label>
                         <div className="relative">
                           <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -718,6 +723,7 @@ export default function LoginPage() {
                             className="pl-9 pr-10 h-10 bg-background/80"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
+                            minLength={6}
                             required
                           />
                           <button
@@ -729,6 +735,11 @@ export default function LoginPage() {
                             {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
+                        {password && password.length < 6 && (
+                          <p className="text-[11px] text-destructive mt-0.5">
+                            Mật khẩu phải có tối thiểu 6 ký tự
+                          </p>
+                        )}
                       </div>
                     </CardContent>
 

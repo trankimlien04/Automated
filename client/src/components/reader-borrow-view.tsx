@@ -838,13 +838,13 @@ export function ReaderBorrowView() {
                     <CardTitle className={`font-display text-sm sm:text-base font-bold ${myActiveDraft.all_verified ? "text-indigo-700 dark:text-indigo-300" : "text-amber-800 dark:text-amber-300"}`}>
                       {myActiveDraft.all_verified
                         ? "Phiếu Mượn Nháp (Đã Quét Sách Tại Kệ • Sẵn Sàng Ra Quầy Thủ Thư)"
-                        : "Phiếu Mượn Nháp (Đã Khóa Giữ Chỗ 24h • Chờ Quét Tem Sách Tại Kệ)"}
+                        : `Phiếu Mượn Nháp (Đã Khóa Giữ Chỗ ${(Number(myActiveDraft.time_left_hours) || 0) > 24 || String(myActiveDraft.notes || "").toLowerCase().includes("đặt trước") ? "48h" : "24h"} • Chờ Quét Tem Sách Tại Kệ)`}
                     </CardTitle>
                     <code className="px-2 py-0.5 bg-background rounded-md border text-xs font-mono font-bold text-primary">
                       {myActiveDraft.draft_code}
                     </code>
                     <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 font-semibold text-[11px] gap-1">
-                      <Clock className="h-3 w-3 text-amber-600" /> Giữ chỗ 24h: {formatDraftTimeLeft(myActiveDraft.expires_at, myActiveDraft.time_left_hours)}
+                      <Clock className="h-3 w-3 text-amber-600" /> Giữ chỗ {(Number(myActiveDraft.time_left_hours) || 0) > 24 || String(myActiveDraft.notes || "").toLowerCase().includes("đặt trước") ? "48h" : "24h"}: {formatDraftTimeLeft(myActiveDraft.expires_at, myActiveDraft.time_left_hours)}
                     </Badge>
                   </div>
                   <CardDescription className="text-xs mt-0.5">
@@ -854,7 +854,7 @@ export function ReaderBorrowView() {
                       </span>
                     ) : (
                       <span>
-                        Hệ thống đã khóa giữ riêng <strong>{orderedDraftItems.length || 1} suất bản sao</strong> trên kệ trong 24 giờ và <strong>tự động sắp xếp lộ trình đi lấy sách tối ưu</strong> (Phòng gần sảnh nhất → Kệ thấp đến cao → Ngăn dưới lên trên) để bạn không phải đi vòng vèo!
+                        Hệ thống đã khóa giữ riêng <strong>{orderedDraftItems.length || 1} suất bản sao</strong> trên kệ trong {(Number(myActiveDraft.time_left_hours) || 0) > 24 || String(myActiveDraft.notes || "").toLowerCase().includes("đặt trước") ? "48 giờ" : "24 giờ"} và <strong>tự động sắp xếp lộ trình đi lấy sách tối ưu</strong> (Phòng gần sảnh nhất → Kệ thấp đến cao → Ngăn dưới lên trên) để bạn không phải đi vòng vèo!
                       </span>
                     )}
                   </CardDescription>

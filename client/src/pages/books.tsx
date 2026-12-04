@@ -26,7 +26,8 @@ import BookReviews from "@/components/book-reviews";
 import {
   LibraryMiniMapModal,
   loadLibraryLayoutConfig,
-  saveLibraryLayoutConfig,
+  fetchLibraryLayoutConfig,
+  proposeWarehouseLayoutChange,
   type LibraryLayoutConfig,
   pad2,
 } from "@/components/library-mini-map-modal";
@@ -162,6 +163,7 @@ export default function BooksPage() {
   );
 
   useEffect(() => {
+    fetchLibraryLayoutConfig().then(setLayoutConfig);
     const handler = () => setLayoutConfig(loadLibraryLayoutConfig());
     window.addEventListener("athenaeum-layout-updated", handler);
     return () => window.removeEventListener("athenaeum-layout-updated", handler);
@@ -214,6 +216,12 @@ export default function BooksPage() {
   const [myBorrowRequests, setMyBorrowRequests] = useState<any[]>([]);
   const [myReservations, setMyReservations] = useState<any[]>([]);
   const [myActiveDraft, setMyActiveDraft] = useState<any | null>(null);
+  const isReservationHold =
+    Boolean(myActiveDraft) &&
+    ((Number(myActiveDraft.time_left_hours) || 0) > 24 ||
+      String(myActiveDraft.notes || "").toLowerCase().includes("đặt trước"));
+  const holdShort = isReservationHold ? "48h" : "24h";
+  const holdLong = isReservationHold ? "48 giờ" : "24 giờ";
   const [isDraftQrModalOpen, setIsDraftQrModalOpen] = useState(false);
 
   const isLibrarian = user?.role === "librarian";
@@ -426,21 +434,15 @@ export default function BooksPage() {
     return result.sort((a, b) => a.roomName.localeCompare(b.roomName, undefined, { numeric: true }));
   }, [booksList, layoutConfig]);
 
-  // Librarian Handlers for Adding / Removing Rooms, Shelves, and Racks directly
+  // Librarian Maker Handlers -> send Room/Shelf/Rack proposals for Owner (Checker) approval
   const handleAddRoomToLibrary = () => {
     const currentMaxRoom = spatialRooms.reduce((m, r) => Math.max(m, r.roomNum), layoutConfig.maxRoom || 3);
     const nextRoomNum = currentMaxRoom + 1;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      maxRoom: nextRoomNum,
-      shelvesPerRoom: {
-        ...layoutConfig.shelvesPerRoom,
-        [nextRoomNum]: 6,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.success(`Đã thêm Phòng ${pad2(nextRoomNum)} (kèm 6 kệ sách mặc định) vào sơ đồ thư viện!`);
+    void proposeWarehouseLayoutChange({
+      action: "add_room",
+      roomNum: nextRoomNum,
+      reason: `Đề xuất mở rộng mặt bằng thêm Phòng ${pad2(nextRoomNum)} (kèm 6 kệ sách mặc định)`,
+    });
   };
 
   const handleRemoveEmptyRoom = (roomNum: number, roomName: string, booksCount: number) => {
@@ -452,42 +454,21 @@ export default function BooksPage() {
       toast.error("Không thể xóa 3 phòng tiêu chuẩn mặc định của thư viện (Phòng 01 - Phòng 03).");
       return;
     }
-    const currentMax = spatialRooms.length;
-    const nextMax = Math.max(3, currentMax - 1);
-    const nextShelvesPerRoom = { ...layoutConfig.shelvesPerRoom };
-    delete nextShelvesPerRoom[roomNum];
-    delete nextShelvesPerRoom[currentMax];
-
-    const nextRacksPerShelf = { ...layoutConfig.racksPerShelf };
-    Object.keys(nextRacksPerShelf).forEach((k) => {
-      if (k.startsWith(`${roomNum}_`) || k.startsWith(`${currentMax}_`)) {
-        delete nextRacksPerShelf[k];
-      }
+    void proposeWarehouseLayoutChange({
+      action: "remove_room",
+      roomNum,
+      reason: `Đề xuất thu gọn ${roomName} đang trống khỏi sơ đồ thư viện`,
     });
-
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      maxRoom: nextMax,
-      shelvesPerRoom: nextShelvesPerRoom,
-      racksPerShelf: nextRacksPerShelf,
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.info(`Đã xóa ${roomName} khỏi sơ đồ thư viện.`);
   };
 
   const handleAddShelfToRoom = (roomNum: number, roomName: string, currentShelfCount: number) => {
     const nextShelfNum = currentShelfCount + 1;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      shelvesPerRoom: {
-        ...layoutConfig.shelvesPerRoom,
-        [roomNum]: nextShelfNum,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.success(`Đã thêm Kệ ${pad2(nextShelfNum)} vào ${roomName}! Sơ đồ dẫn đường đã tự động cập nhật.`);
+    void proposeWarehouseLayoutChange({
+      action: "add_shelf",
+      roomNum,
+      shelfNum: nextShelfNum,
+      reason: `Đề xuất bổ sung Kệ ${pad2(nextShelfNum)} vào ${roomName}`,
+    });
   };
 
   const handleRemoveLastShelfFromRoom = (roomNum: number, roomName: string, lastShelf: { shelfNum: number; shelfName: string; books: Book[] }) => {
@@ -499,31 +480,23 @@ export default function BooksPage() {
       toast.error("Mỗi phòng có tối thiểu 6 kệ tiêu chuẩn (Kệ 01 - Kệ 06).");
       return;
     }
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      shelvesPerRoom: {
-        ...layoutConfig.shelvesPerRoom,
-        [roomNum]: lastShelf.shelfNum - 1,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.info(`Đã thu gọn ${lastShelf.shelfName} khỏi ${roomName}.`);
+    void proposeWarehouseLayoutChange({
+      action: "remove_shelf",
+      roomNum,
+      shelfNum: lastShelf.shelfNum,
+      reason: `Đề xuất thu gọn ${lastShelf.shelfName} đang trống khỏi ${roomName}`,
+    });
   };
 
   const handleAddRackToShelf = (roomNum: number, roomName: string, shelfNum: number, shelfName: string, currentMaxRack: number) => {
     const nextRackNum = currentMaxRack + 1;
-    const key = `${roomNum}_${shelfNum}`;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      racksPerShelf: {
-        ...layoutConfig.racksPerShelf,
-        [key]: nextRackNum,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.success(`Đã thêm Ngăn ${pad2(nextRackNum)} vào ${shelfName} (${roomName})! Sơ đồ kệ đã tự động cập nhật.`);
+    void proposeWarehouseLayoutChange({
+      action: "add_rack",
+      roomNum,
+      shelfNum,
+      rackNum: nextRackNum,
+      reason: `Đề xuất bổ sung Ngăn ${pad2(nextRackNum)} vào ${shelfName} (${roomName})`,
+    });
   };
 
   const handleRemoveTopRackFromShelf = (
@@ -541,17 +514,13 @@ export default function BooksPage() {
       toast.error("Mỗi kệ có tối thiểu 5 ngăn tiêu chuẩn (Ngăn 01 - Ngăn 05).");
       return;
     }
-    const key = `${roomNum}_${shelfNum}`;
-    const nextConfig: LibraryLayoutConfig = {
-      ...layoutConfig,
-      racksPerShelf: {
-        ...layoutConfig.racksPerShelf,
-        [key]: currentMaxRack - 1,
-      },
-    };
-    saveLibraryLayoutConfig(nextConfig);
-    setLayoutConfig(nextConfig);
-    toast.info(`Đã thu gọn Ngăn ${pad2(currentMaxRack)} khỏi ${shelfName}.`);
+    void proposeWarehouseLayoutChange({
+      action: "remove_rack",
+      roomNum,
+      shelfNum,
+      rackNum: currentMaxRack,
+      reason: `Đề xuất thu gọn Ngăn ${pad2(currentMaxRack)} đang trống khỏi ${shelfName}`,
+    });
   };
 
   // Category Matrix aggregation: Category -> Primary Room & Shelves Distribution
@@ -4169,21 +4138,23 @@ export default function BooksPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <Badge className="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 shadow-2xs">
-                        🔒 PHIẾU MƯỢN NHÁP
+                        {isReservationHold ? "🔒 PHIẾU NHẬN SÁCH ĐẶT TRƯỚC" : "🔒 PHIẾU MƯỢN NHÁP"}
                       </Badge>
                       <Badge variant="outline" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-500/40 text-[11px] py-0.5 font-semibold">
                         <Clock className="h-3.5 w-3.5 mr-1 text-emerald-600" />
-                        Giữ chỗ 24h: Còn {myActiveDraft.time_left_hours != null ? `${myActiveDraft.time_left_hours} giờ` : "24 giờ"}
+                        Giữ chỗ {holdShort}: Còn {myActiveDraft.time_left_hours != null ? `${myActiveDraft.time_left_hours} giờ` : holdLong}
                       </Badge>
                       <Badge variant="secondary" className="text-[11px] font-bold">
                         Tiến độ quét tem: {myActiveDraft.verified_count || 0}/{myActiveDraft.items?.length || 1} cuốn
                       </Badge>
                     </div>
                     <DialogTitle className="text-base sm:text-lg font-bold text-foreground leading-snug">
-                      Phiếu Mượn Nháp &amp; Khóa Giữ Chỗ 24 Giờ
+                      {isReservationHold
+                        ? "Phiếu Nhận Sách Đặt Trước & Khóa Giữ Chỗ 48 Giờ"
+                        : "Phiếu Mượn Nháp & Khóa Giữ Chỗ 24 Giờ"}
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      Hệ thống đã khóa giữ riêng bản sao trên kệ cho bạn trong 24 giờ. Vui lòng lấy sách theo lộ trình bên dưới, quét tem bản sao tại kệ và đến quầy Thủ thư để đối soát nhận sách chính thức.
+                      Hệ thống đã khóa giữ riêng bản sao trên kệ cho bạn trong {holdLong}. Vui lòng lấy sách theo lộ trình bên dưới, quét tem bản sao tại kệ và đến quầy Thủ thư để đối soát nhận sách chính thức.
                     </DialogDescription>
                   </div>
                 </div>
@@ -4243,10 +4214,10 @@ export default function BooksPage() {
                         <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 space-y-1">
                           <div className="flex items-center gap-1.5">
                             <span className="h-5 w-5 rounded-full bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">1</span>
-                            <span className="font-bold text-indigo-950 dark:text-indigo-200 text-[11px]">Khóa giữ 24h</span>
+                            <span className="font-bold text-indigo-950 dark:text-indigo-200 text-[11px]">Khóa giữ {holdShort}</span>
                           </div>
                           <p className="text-[11px] text-muted-foreground leading-snug">
-                            Đã khóa riêng {myActiveDraft.items?.length || 1} bản sao trên kệ trong 24 giờ.
+                            Đã khóa riêng {myActiveDraft.items?.length || 1} bản sao trên kệ trong {holdLong}.
                           </p>
                         </div>
 
@@ -4380,7 +4351,7 @@ export default function BooksPage() {
                                         </Badge>
                                       ) : (
                                         <Badge variant="outline" className="border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] font-semibold">
-                                          🔒 Chờ quét tem tại kệ (24h)
+                                          🔒 Chờ quét tem tại kệ ({holdShort})
                                         </Badge>
                                       )}
                                     </div>

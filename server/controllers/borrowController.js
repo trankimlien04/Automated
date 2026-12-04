@@ -284,9 +284,18 @@ const cleanupAllExpiredHolds = async () => {
                 );
                 if (nextWaiters.length > 0) {
                     const nextUser = nextWaiters[0];
+                    const holdExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                     await db.execute(
-                        'UPDATE reservations SET status = "notified", notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) WHERE id = ?',
-                        [nextUser.id]
+                        'UPDATE reservations SET status = "accepted", notified_at = NOW(), expires_at = ? WHERE id = ?',
+                        [holdExpiresAt, nextUser.id]
+                    );
+                    const { ensureDraftForAcceptedReservation } = require('./reservationController');
+                    const { draftCode } = await ensureDraftForAcceptedReservation(
+                        db,
+                        nextUser.user_id,
+                        it.book_id,
+                        `Tự động tạo từ Đặt trước sách #RES-${nextUser.id}`,
+                        holdExpiresAt
                     );
                     const [bkRows] = await db.execute('SELECT title, location FROM books WHERE id = ? LIMIT 1', [it.book_id]);
                     await dispatchReservationReadyNotification({
@@ -294,8 +303,8 @@ const cleanupAllExpiredHolds = async () => {
                         reservationId: nextUser.id,
                         bookTitle: bkRows[0]?.title || 'Tài liệu thư viện',
                         location: bkRows[0]?.location || null,
-                        expiresAt: new Date(Date.now() + 48 * 3600 * 1000),
-                        inAppMessage: 'Người giữ chỗ trước đã hết hạn lấy sách. Suất mượn cuốn sách bạn đặt trước đã được chuyển tiếp ưu tiên cho bạn trong vòng 48 giờ. Hãy vào mục "Đặt trước sách" để xác nhận mượn nhé!',
+                        expiresAt: holdExpiresAt,
+                        inAppMessage: `Người giữ chỗ trước đã hết hạn lấy sách. Hệ thống đã tự động giữ suất ưu tiên 48 giờ và cấp sẵn mã QR nhận sách (${draftCode}) cho bạn. Hãy đến đúng kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhận sách nhé!`,
                     });
                 } else {
                     await db.execute('UPDATE books SET available_copies = LEAST(total_copies, available_copies + 1) WHERE id = ?', [it.book_id]);
@@ -339,16 +348,25 @@ const cleanupAllExpiredHolds = async () => {
             );
             if (nextWaiters.length > 0) {
                 const nextUser = nextWaiters[0];
+                const holdExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                 await db.execute(
-                    'UPDATE reservations SET status = "notified", notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) WHERE id = ?',
-                    [nextUser.id]
+                    'UPDATE reservations SET status = "accepted", notified_at = NOW(), expires_at = ? WHERE id = ?',
+                    [holdExpiresAt, nextUser.id]
+                );
+                const { ensureDraftForAcceptedReservation } = require('./reservationController');
+                const { draftCode } = await ensureDraftForAcceptedReservation(
+                    db,
+                    nextUser.user_id,
+                    resv.book_id,
+                    `Tự động tạo từ Đặt trước sách #RES-${nextUser.id}`,
+                    holdExpiresAt
                 );
                 await dispatchReservationReadyNotification({
                     userId: nextUser.user_id,
                     reservationId: nextUser.id,
                     bookTitle: resv.book_title,
-                    expiresAt: new Date(Date.now() + 48 * 3600 * 1000),
-                    inAppMessage: `Cuốn sách "${resv.book_title}" bạn đặt trước đã có sẵn tại thư viện (người giữ chỗ trước đã hết hạn). Thư viện đang giữ sách ưu tiên cho bạn trong vòng 48 giờ. Hãy vào mục "Đặt trước sách" để xác nhận mượn nhé!`,
+                    expiresAt: holdExpiresAt,
+                    inAppMessage: `Cuốn sách "${resv.book_title}" bạn đặt trước đã có sẵn tại thư viện (người giữ chỗ trước đã hết hạn). Hệ thống đã tự động giữ suất 48 giờ và cấp sẵn mã QR nhận sách (${draftCode}). Hãy đến kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhé!`,
                 });
             } else {
                 await db.execute('UPDATE books SET available_copies = LEAST(total_copies, available_copies + 1) WHERE id = ?', [resv.book_id]);
@@ -1534,25 +1552,33 @@ async function processSingleReturnRecord(connection, {
         const nextRes = pendingReservations[0];
         const nextExpiresAt = new Date(Date.now() + 48 * 3600 * 1000);
         await connection.execute(
-            'UPDATE reservations SET status = "notified", notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) WHERE id = ?',
-            [nextRes.id]
+            'UPDATE reservations SET status = "accepted", notified_at = NOW(), expires_at = ? WHERE id = ?',
+            [nextExpiresAt, nextRes.id]
         );
         await connection.execute(
             'UPDATE books SET available_copies = GREATEST(0, available_copies - 1) WHERE id = ?',
             [copy.book_real_id]
+        );
+        const { ensureDraftForAcceptedReservation } = require('./reservationController');
+        const { draftCode } = await ensureDraftForAcceptedReservation(
+            connection,
+            nextRes.user_id,
+            copy.book_real_id,
+            `Tự động tạo từ Đặt trước sách #RES-${nextRes.id}`,
+            nextExpiresAt
         );
         await connection.execute(
             'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "reminder")',
             [
                 nextRes.user_id,
                 '🎉 Sách bạn đặt trước đã có mặt tại thư viện!',
-                `Cuốn sách "${nextRes.title}" bạn đặt trước vừa được hoàn trả về thư viện! Thư viện đang giữ sách ưu tiên cho bạn trong vòng 48 giờ. Bạn có muốn mượn cuốn sách này không? Hãy vào mục "Đặt trước sách" để xác nhận mượn hoặc hủy nhường cho bạn đọc khác nhé.`
+                `Cuốn sách "${nextRes.title}" bạn đặt trước vừa được hoàn trả về thư viện! Hệ thống đã tự động giữ suất ưu tiên 48 giờ và cấp sẵn mã QR nhận sách (${draftCode}). Bạn chỉ cần đến đúng kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhận sách (hoặc bấm Hủy / Nhường lượt nếu đổi ý).`
             ]
         );
         await notifyRoles(
             ['librarian', 'admin'],
-            'Sách đặt trước đã có mặt - Đang đợi độc giả xác nhận',
-            `Sách "${nextRes.title}" vừa trả về kho đã được giữ chỗ 48h và gửi thông báo mời mượn cho độc giả ${nextRes.full_name} (${nextRes.card_number}) trong hàng đợi.`,
+            'Sách đặt trước đã có mặt - Đã cấp mã QR giữ chỗ 48h',
+            `Sách "${nextRes.title}" vừa trả về kho đã được tự động giữ chỗ 48h và cấp mã QR (${draftCode}) cho độc giả ${nextRes.full_name} (${nextRes.card_number}) trong hàng đợi.`,
             'reminder'
         );
         promotedReservation = {

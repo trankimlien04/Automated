@@ -3,6 +3,9 @@ const router = express.Router();
 const bookRequestController = require('../controllers/bookRequestController');
 const { authenticateToken, requireRole } = require('../middlewares/authMiddleware');
 
+// Authenticated users can read the Owner-approved warehouse room/shelf/rack layout
+router.get('/layout', authenticateToken, bookRequestController.getWarehouseLayout);
+
 // Librarian (Maker), Admin (Supervisor), Owner (Checker) can inspect warehouse proposals
 router.get('/', authenticateToken, requireRole(['librarian', 'admin', 'owner']), bookRequestController.getBookRequests);
 

@@ -858,12 +858,27 @@ class PhysicalRemediationService {
                 const expiresAt = new Date(Date.now() + 48 * 3600 * 1000);
                 await conn.execute(
                     `UPDATE reservations 
-                     SET status = 'notified', 
+                     SET status = 'accepted', 
                          notified_at = NOW(), 
-                         expires_at = DATE_ADD(NOW(), INTERVAL 48 HOUR) 
+                         expires_at = ? 
                      WHERE id = ?`,
-                    [nextUser.id]
+                    [expiresAt, nextUser.id]
                 );
+
+                let draftCode = '';
+                try {
+                    const { ensureDraftForAcceptedReservation } = require('../controllers/reservationController');
+                    const draftInfo = await ensureDraftForAcceptedReservation(
+                        conn,
+                        nextUser.user_id,
+                        bookId,
+                        `Tự động tạo từ Đặt trước sách #RES-${nextUser.id}`,
+                        expiresAt
+                    );
+                    draftCode = draftInfo?.draftCode || '';
+                } catch (draftErr) {
+                    console.warn('ensureDraftForAcceptedReservation non-fatal error:', draftErr.message);
+                }
 
                 try {
                     await dispatchReservationReadyNotification({
@@ -872,7 +887,7 @@ class PhysicalRemediationService {
                         bookTitle: bookTitle || 'Tài liệu thư viện',
                         location: location || null,
                         expiresAt: expiresAt,
-                        inAppMessage: `Cuốn sách "${bookTitle || 'Tài liệu thư viện'}" bạn đặt trước đã có sẵn tại thư viện sau khi tiếp nhận hiện vật. Thư viện đang giữ sách ưu tiên cho bạn trong vòng 48 giờ. Hãy vào mục "Đặt trước sách" để xác nhận mượn nhé!`
+                        inAppMessage: `Cuốn sách "${bookTitle || 'Tài liệu thư viện'}" bạn đặt trước đã có sẵn tại thư viện sau khi tiếp nhận hiện vật. Hệ thống đã tự động giữ suất ưu tiên 48 giờ${draftCode ? ` và cấp sẵn mã QR nhận sách (${draftCode})` : ''}. Hãy đến kệ lấy sách và mang ra quầy cho Thủ thư quét QR nhé!`
                     });
                 } catch (notifErr) {
                     console.warn('dispatchReservationReadyNotification non-fatal error:', notifErr.message);

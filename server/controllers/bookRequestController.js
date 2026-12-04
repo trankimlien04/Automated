@@ -12,7 +12,18 @@ const {
     buildBookSnapshot,
     createWarehouseRequest,
     executeApprovedRequest,
+    getApprovedWarehouseLayout,
 } = require('../services/warehouseGovernance');
+
+exports.getWarehouseLayout = async (req, res) => {
+    try {
+        const layout = await getApprovedWarehouseLayout(db);
+        res.status(200).json({ layout });
+    } catch (error) {
+        console.error('Lỗi khi lấy cấu hình sơ đồ Phòng - Kệ - Ngăn:', error);
+        res.status(500).json({ message: 'Lỗi server khi lấy sơ đồ kho thư viện' });
+    }
+};
 
 exports.getBookRequests = async (req, res) => {
     try {
@@ -126,7 +137,7 @@ exports.createBookRequest = async (req, res) => {
     } = req.body;
 
     const requestType = String(rawType || '').trim();
-    const validTypes = ['create', 'import', 'restock', 'delete', 'update_sensitive'];
+    const validTypes = ['create', 'import', 'restock', 'delete', 'update_sensitive', 'layout_change'];
 
     if (!validTypes.includes(requestType)) {
         return res.status(400).json({ message: 'Loại phiếu đề xuất kho không hợp lệ' });
@@ -347,6 +358,103 @@ exports.createBookRequest = async (req, res) => {
                 payload: { ...payload, book_id: bookId, isbn: nextIsbn },
                 before,
                 actionLog: 'PROPOSE_BOOK_UPDATE_SENSITIVE',
+            });
+        } else if (requestType === 'layout_change') {
+            const action = String(payload.action || '').trim();
+            const validActions = ['add_room', 'remove_room', 'add_shelf', 'remove_shelf', 'add_rack', 'remove_rack'];
+            if (!validActions.includes(action)) {
+                await connection.rollback();
+                return res.status(400).json({ message: 'Thao tác thay đổi sơ đồ Phòng – Kệ – Ngăn không hợp lệ' });
+            }
+
+            const pad2 = (n) => (Number(n) < 10 ? `0${Number(n)}` : String(n));
+            const currentLayout = await getApprovedWarehouseLayout(connection);
+            const roomNum = parseInt(payload.roomNum, 10) || currentLayout.maxRoom;
+            const shelfNum = parseInt(payload.shelfNum, 10) || 1;
+            const rackNum = parseInt(payload.rackNum, 10) || 1;
+
+            let title = '';
+            let targetLocation = '';
+            let defaultReason = '';
+
+            if (action === 'add_room') {
+                const nextRoom = Math.max(currentLayout.maxRoom + 1, roomNum);
+                title = `Thêm Phòng ${pad2(nextRoom)} (kèm 6 kệ mặc định)`;
+                targetLocation = `Phòng ${pad2(nextRoom)}`;
+                defaultReason = `Đề xuất mở rộng mặt bằng thêm Phòng ${pad2(nextRoom)} vào sơ đồ thư viện`;
+                payload.roomNum = nextRoom;
+            } else if (action === 'remove_room') {
+                if (roomNum <= 3) {
+                    await connection.rollback();
+                    return res.status(400).json({ message: 'Không thể xóa 3 phòng tiêu chuẩn mặc định (Phòng 01 - Phòng 03)' });
+                }
+                title = `Thu gọn Phòng ${pad2(roomNum)} (phòng trống)`;
+                targetLocation = `Phòng ${pad2(roomNum)}`;
+                defaultReason = `Đề xuất thu gọn Phòng ${pad2(roomNum)} đang trống khỏi sơ đồ thư viện`;
+            } else if (action === 'add_shelf') {
+                const curShelves = Number(currentLayout.shelvesPerRoom[roomNum]) || 6;
+                const nextShelf = Math.max(curShelves + 1, shelfNum);
+                title = `Thêm Kệ ${pad2(nextShelf)} vào Phòng ${pad2(roomNum)}`;
+                targetLocation = `Phòng ${pad2(roomNum)} - Kệ ${pad2(nextShelf)}`;
+                defaultReason = `Đề xuất bổ sung Kệ ${pad2(nextShelf)} tại Phòng ${pad2(roomNum)}`;
+                payload.roomNum = roomNum;
+                payload.shelfNum = nextShelf;
+            } else if (action === 'remove_shelf') {
+                if (shelfNum <= 6) {
+                    await connection.rollback();
+                    return res.status(400).json({ message: 'Mỗi phòng phải giữ tối thiểu 6 kệ tiêu chuẩn (Kệ 01 - Kệ 06)' });
+                }
+                title = `Thu gọn Kệ ${pad2(shelfNum)} khỏi Phòng ${pad2(roomNum)}`;
+                targetLocation = `Phòng ${pad2(roomNum)} - Kệ ${pad2(shelfNum)}`;
+                defaultReason = `Đề xuất thu gọn Kệ ${pad2(shelfNum)} đang trống tại Phòng ${pad2(roomNum)}`;
+            } else if (action === 'add_rack') {
+                const key = `${roomNum}_${shelfNum}`;
+                const curRacks = Number(currentLayout.racksPerShelf[key]) || 5;
+                const nextRack = Math.max(curRacks + 1, rackNum);
+                title = `Thêm Ngăn ${pad2(nextRack)} trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`;
+                targetLocation = `Phòng ${pad2(roomNum)} - Kệ ${pad2(shelfNum)} - Ngăn ${pad2(nextRack)}`;
+                defaultReason = `Đề xuất bổ sung tầng Ngăn ${pad2(nextRack)} trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`;
+                payload.roomNum = roomNum;
+                payload.shelfNum = shelfNum;
+                payload.rackNum = nextRack;
+            } else if (action === 'remove_rack') {
+                if (rackNum <= 5) {
+                    await connection.rollback();
+                    return res.status(400).json({ message: 'Mỗi kệ phải giữ tối thiểu 5 ngăn tiêu chuẩn (Ngăn 01 - Ngăn 05)' });
+                }
+                title = `Thu gọn Ngăn ${pad2(rackNum)} trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`;
+                targetLocation = `Phòng ${pad2(roomNum)} - Kệ ${pad2(shelfNum)} - Ngăn ${pad2(rackNum)}`;
+                defaultReason = `Đề xuất thu gọn Ngăn ${pad2(rackNum)} đang trống trên Kệ ${pad2(shelfNum)} (Phòng ${pad2(roomNum)})`;
+            }
+
+            const [dupPending] = await connection.execute(
+                `SELECT id, request_code FROM book_requests
+                 WHERE request_type = 'layout_change' AND status = 'pending' AND title = ?
+                 LIMIT 1`,
+                [title]
+            );
+            if (dupPending.length > 0) {
+                await connection.rollback();
+                return res.status(409).json({
+                    message: `Đề xuất "${title}" đã được gửi trước đó (${dupPending[0].request_code}) và đang chờ Chủ thư viện duyệt.`,
+                });
+            }
+
+            createdRequest = await createWarehouseRequest(connection, {
+                requestType: 'layout_change',
+                title,
+                reason: reason || defaultReason,
+                requestedBy,
+                quantity: 0,
+                location: targetLocation,
+                payload: {
+                    action,
+                    roomNum: payload.roomNum ?? roomNum,
+                    shelfNum: payload.shelfNum ?? shelfNum,
+                    rackNum: payload.rackNum ?? rackNum,
+                },
+                before: currentLayout,
+                actionLog: 'PROPOSE_WAREHOUSE_LAYOUT',
             });
         }
 
