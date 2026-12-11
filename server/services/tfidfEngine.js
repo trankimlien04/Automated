@@ -3,7 +3,7 @@
  * 
  * Triển khai mô hình không gian vector (Vector Space Model - VSM) thực sự:
  * 1. Tiền xử lý văn bản và sinh túi từ (Bag-of-Words) có trọng số:
- *    Document = (Title * 3.0) + (Category * 2.5) + (Author * 2.0) + Description
+ *    Document = (Title * 3.0) + (Category * 3.0) + (Author * 2.0) + Description
  * 2. Xây dựng ma trận tần suất từ nghịch đảo (TF-IDF) trên toàn bộ 529 đầu sách:
  *    - TF(t, d) = count(t, d) / total_tokens(d)
  *    - IDF(t) = 1 + ln((N + 1) / (DF(t) + 1))  [Smoothed IDF]
