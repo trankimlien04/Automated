@@ -63,7 +63,7 @@ export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Reader-specific states
+  // Các trạng thái dữ liệu riêng cho giao diện Độc giả
   const [readerHistory, setReaderHistory] = useState<any[]>([]);
   const [readerFines, setReaderFines] = useState<any[]>([]);
   const [readerReservations, setReaderReservations] = useState<any[]>([]);
@@ -135,7 +135,7 @@ export default function Dashboard() {
     );
   }
 
-  // Render LIBRARIAN / ADMIN / OWNER dashboard
+  // Hiển thị trang Tổng quan cho Thủ thư / Quản trị viên / Chủ thư viện
   if (isStaffOrOwner && data) {
     const { stats, popularBooks, borrowTrends, recentTransactions } = data;
 
@@ -255,7 +255,7 @@ export default function Dashboard() {
         </Card>
 
         {/* Stats Grid */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
           {[
             { label: "Tổng đầu sách", value: stats.totalBooks.toLocaleString("vi-VN"), icon: BookOpen, accent: "var(--chart-1)", sub: `${stats.totalCopies} cuốn tồn kho` },
             { label: "Độc giả hoạt động", value: stats.activeReaders.toLocaleString("vi-VN"), icon: Users, accent: "var(--chart-4)", sub: "Đã kích hoạt tài khoản" },
@@ -447,7 +447,7 @@ export default function Dashboard() {
     );
   }
 
-  // Render READER / STUDENT dashboard
+  // Hiển thị trang Tổng quan cho Độc giả
   const isDateOverdue = (dueDateStr: string) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -556,7 +556,7 @@ export default function Dashboard() {
       </Card>
 
       {/* Reader Stats Grid */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-3 sm:gap-4 grid-cols-2 md:grid-cols-3">
         {[
           {
             label: "Sách đang mượn",

@@ -50,7 +50,7 @@ exports.register = async (req, res) => {
 
         const newUserId = result?.insertId || null;
 
-        // Notify Admin & Librarian (In-app only; reader receives email once approved or rejected)
+        // Thông báo cho Quản trị viên & Thủ thư (trong ứng dụng; độc giả sẽ nhận Email khi được duyệt hoặc từ chối)
         await notifyRoles(
             ['admin', 'librarian'],
             'Độc giả mới đăng ký tài khoản',
@@ -112,7 +112,7 @@ exports.login = async (req, res) => {
             });
         }
 
-        // Check if there is an unread account approval/unlock notice to surface right after login
+        // Kiểm tra xem có thông báo duyệt/mở khóa tài khoản chưa đọc để hiển thị ngay sau khi đăng nhập không
         let accountNotice = null;
         try {
             const [noticeRows] = await db.execute(

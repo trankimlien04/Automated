@@ -3,16 +3,16 @@ const bcrypt = require('bcrypt');
 
 async function initOwnerAndConfigTables() {
     try {
-        // 1. Ensure role ENUM in users table contains 'owner'
+        // 1. Đảm bảo cột role trong bảng users có vai trò 'owner' (Chủ thư viện)
         try {
             await db.execute(
                 "ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'librarian', 'reader', 'owner') DEFAULT 'reader'"
             );
         } catch (err) {
-            // Already modified or error
+            // Đã cập nhật trước đó hoặc bỏ qua lỗi tương thích
         }
 
-        // 2. Ensure config_change_requests table exists
+        // 2. Đảm bảo bảng config_change_requests (đề xuất quy chế) tồn tại
         await db.execute(`
             CREATE TABLE IF NOT EXISTS config_change_requests (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -31,7 +31,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 3. Ensure Default Demo Accounts exist with valid credentials (Auto-healing)
+        // 3. Đảm bảo các tài khoản demo mặc định luôn tồn tại và hợp lệ
         const defaultAccounts = [
             { email: 'admin@library.com', fullName: 'Administrator', pass: 'admin123', role: 'admin', phone: '0901111222', card: 'LIB-AD-000001' },
             { email: 'librarian@library.com', fullName: 'Trần Thủ Thư', pass: '123456', role: 'librarian', phone: '0902222333', card: 'LIB-LB-000001' },
@@ -59,7 +59,7 @@ async function initOwnerAndConfigTables() {
             }
         }
 
-        // 4. Ensure all users have standardized card_number strictly matched with user ID
+        // 4. Đảm bảo mọi người dùng đều có mã thẻ chuẩn hóa khớp với ID
         await db.execute(`
             UPDATE users 
             SET card_number = CASE 
@@ -72,7 +72,7 @@ async function initOwnerAndConfigTables() {
             card_expiry = IFNULL(card_expiry, DATE_ADD(CURRENT_DATE, INTERVAL 4 YEAR))
         `);
 
-        // 5. Remove legacy monetary pending proposals and ensure sample discipline proposal if empty
+        // 5. Xóa đề xuất thu tiền phạt cũ và tạo đề xuất quy chế mẫu nếu trống
         await db.execute(
             "DELETE FROM config_change_requests WHERE status = 'pending' AND key_name IN ('fine_per_day', 'bank_code', 'bank_name', 'bank_account_no', 'bank_account_name')"
         );
@@ -88,7 +88,7 @@ async function initOwnerAndConfigTables() {
             console.log('👑 [INIT DB] Seeded sample pending discipline config request for Owner review');
         }
 
-        // 6. Ensure all staff roles (Admin, Librarian, Owner) have starter notifications
+        // 6. Đảm bảo các vai trò nhân sự có thông báo khởi tạo ban đầu
         const [staffUsers] = await db.execute("SELECT id, role, full_name FROM users WHERE role IN ('admin', 'librarian', 'owner')");
         for (const staff of staffUsers) {
             const [notis] = await db.execute("SELECT COUNT(*) as count FROM notifications WHERE user_id = ?", [staff.id]);
@@ -119,7 +119,7 @@ async function initOwnerAndConfigTables() {
             }
         }
 
-        // 7. Ensure suspension column on users & non-monetary Violation/Remediation columns on fines
+        // 7. Đảm bảo cột tạm ngưng quyền mượn ở bảng users và cột khắc phục không thu tiền ở bảng fines
         try {
             const [suspCol] = await db.execute("SHOW COLUMNS FROM users LIKE 'suspended_until'");
             if (suspCol.length === 0) {
@@ -155,7 +155,7 @@ async function initOwnerAndConfigTables() {
                 }
             }
 
-            // Normalize legacy rows to zero-money ledger
+            // Chuẩn hóa dữ liệu cũ về mức không thu tiền phạt (0 đồng)
             await db.execute(`
                 UPDATE fines
                 SET amount = 0.00,
@@ -171,7 +171,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error verifying non-monetary discipline columns on fines:', colErr.message);
         }
 
-        // 8. Remove monetary/bank configs and ensure non-monetary suspension discipline rules exist
+        // 8. Xóa cấu hình tiền phạt/ngân hàng cũ và đảm bảo có đủ quy chế kỷ luật phi tài chính
         await db.execute(
             "DELETE FROM system_configs WHERE key_name IN ('fine_per_day', 'bank_code', 'bank_name', 'bank_account_no', 'bank_account_name')"
         );
@@ -217,7 +217,7 @@ async function initOwnerAndConfigTables() {
             }
         } catch (err) { }
 
-        // 10. Ensure reservations table supports waitlist, notification and expiration columns
+        // 10. Đảm bảo bảng reservations có đủ cột hàng đợi, thông báo và thời hạn hết hạn
         try {
             await db.execute(
                 "ALTER TABLE reservations MODIFY COLUMN status ENUM('waiting', 'pending', 'notified', 'ready', 'accepted', 'fulfilled', 'completed', 'cancelled', 'expired') DEFAULT 'waiting'"
@@ -235,7 +235,7 @@ async function initOwnerAndConfigTables() {
             }
         } catch (err) { }
 
-        // 11. Migrate any existing 'ready' reservations for available books into borrow_requests
+        // 11. Chuyển các đơn đặt trước trạng thái 'ready' cũ sang bảng borrow_requests
         try {
             const [readyResvs] = await db.execute(`
                 SELECT r.id, r.user_id, r.book_id, r.reservation_date
@@ -244,7 +244,7 @@ async function initOwnerAndConfigTables() {
                 WHERE r.status = 'ready' AND b.available_copies > 0
             `);
             for (const r of readyResvs) {
-                // Check if already in borrow_requests
+                // Kiểm tra xem đã tồn tại trong borrow_requests chưa
                 const [exist] = await db.execute(
                     'SELECT id FROM borrow_requests WHERE user_id = ? AND book_id = ? AND status = "pending"',
                     [r.user_id, r.book_id]
@@ -255,14 +255,14 @@ async function initOwnerAndConfigTables() {
                         [r.user_id, r.book_id, r.reservation_date]
                     );
                 }
-                // Mark old reservation as migrated / completed
+                // Đánh dấu đơn đặt trước cũ đã chuyển đổi hoàn tất
                 await db.execute('UPDATE reservations SET status = "completed" WHERE id = ?', [r.id]);
             }
         } catch (err) {
             console.error('Error migrating ready reservations:', err.message);
         }
 
-        // 12. Ensure user_preferences table exists for Smart Recommendation Engine
+        // 12. Đảm bảo bảng user_preferences tồn tại cho chức năng gợi ý sách
         await db.execute(`
             CREATE TABLE IF NOT EXISTS user_preferences (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -282,7 +282,7 @@ async function initOwnerAndConfigTables() {
             if (locCol.length === 0) {
                 await db.execute("ALTER TABLE books ADD COLUMN location VARCHAR(100) DEFAULT 'Phòng 01 - Kệ 01 - Ngăn 01'");
             }
-            // Backfill standard room locations for existing books if null or empty
+            // Điền vị trí Phòng – Kệ – Ngăn mặc định cho các sách cũ chưa có vị trí
             const [booksWithoutLoc] = await db.execute("SELECT id, category_id, title FROM books WHERE location IS NULL OR location = ''");
             for (const b of booksWithoutLoc) {
                 const roomNum = ((b.category_id || b.id) % 3) + 1;
@@ -295,7 +295,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error setting up books location column:', locErr.message);
         }
 
-        // 14. Ensure borrow_drafts and borrow_draft_items tables exist for Multi-Book Draft Transaction & QR Code
+        // 14. Đảm bảo bảng borrow_drafts và borrow_draft_items tồn tại cho Phiếu mượn nháp QR
         await db.execute(`
             CREATE TABLE IF NOT EXISTS borrow_drafts (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -326,7 +326,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 15. Ensure Smart Book Drop columns, renewal_count & status in borrow_records
+        // 15. Đảm bảo các cột Hòm trả 24/7, số lần gia hạn & trạng thái trong borrow_records
         try {
             await db.execute(
                 "ALTER TABLE borrow_records MODIFY COLUMN status ENUM('borrowing', 'returned', 'overdue', 'returned_drop_box', 'closed_unreturned') DEFAULT 'borrowing'"
@@ -375,7 +375,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error setting up drop box columns:', dropBoxErr.message);
         }
 
-        // 16. Ensure exit_passes table exists for Electronic Borrow Receipts & Verification Slips
+        // 16. Đảm bảo bảng exit_passes tồn tại cho Phiếu mượn sách điện tử
         await db.execute(`
             CREATE TABLE IF NOT EXISTS exit_passes (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -394,7 +394,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 16B. Ensure return_slips table and borrow_records return slip columns exist
+        // 16B. Đảm bảo bảng return_slips và các cột phiếu trả điện tử tồn tại
         await db.execute(`
             CREATE TABLE IF NOT EXISTS return_slips (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -432,7 +432,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error setting up return slip columns:', retColErr.message);
         }
 
-        // 17. Ensure notification_dispatches table exists for Multi-channel Email/SMS tracking
+        // 17. Đảm bảo bảng notification_dispatches tồn tại để theo dõi hàng đợi gửi Email
         await db.execute(`
             CREATE TABLE IF NOT EXISTS notification_dispatches (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -449,7 +449,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 17B. Ensure email_settings table exists for runtime SMTP configuration (encrypted password)
+        // 17B. Đảm bảo bảng email_settings tồn tại để lưu cấu hình SMTP (mật khẩu mã hóa)
         await db.execute(`
             CREATE TABLE IF NOT EXISTS email_settings (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -466,7 +466,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 17C. Ensure cron_job_states table exists to track scheduled execution & missed-run catch-up
+        // 17C. Đảm bảo bảng cron_job_states tồn tại để lưu mốc chạy lịch & tự chạy bù khi tắt máy
         await db.execute(`
             CREATE TABLE IF NOT EXISTS cron_job_states (
                 job_name VARCHAR(64) PRIMARY KEY,
@@ -478,7 +478,7 @@ async function initOwnerAndConfigTables() {
             )
         `);
 
-        // 17D. Ensure utf8mb4 for notification tables and repair old broken '?' prefix from legacy charset
+        // 17D. Đảm bảo bảng thông báo dùng chuẩn UTF-8 tiếng Việt đầy đủ
         try {
             await db.execute('ALTER TABLE notifications CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             await db.execute('ALTER TABLE notification_dispatches CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
@@ -488,7 +488,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Charset utf8mb4 upgrade warning:', charsetErr.message);
         }
 
-        // 18. Clean up legacy monetary payment logs and old audit wording in activity_logs
+        // 18. Làm sạch các dòng nhật ký thanh toán tiền cũ trong activity_logs
         try {
             await db.execute(
                 "DELETE FROM activity_logs WHERE action = 'PAY_FINE' OR details LIKE '%Thanh toán phí phạt%' OR details LIKE '%Chuyển khoản VietQR%'"
@@ -512,7 +512,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error normalizing legacy activity_logs:', logCleanupErr.message);
         }
 
-        // 19. Option 4 Risk-Based Warehouse Control: Soft-delete books, audit diff columns & Maker-Checker book_requests tables
+        // 19. Kiểm soát kho theo rủi ro: xóa mềm sách, cột lưu Trước/Sau và bảng phiếu đề xuất kho 2 cấp
         try {
             const ensureColumn = async (tableName, columnName, columnDef) => {
                 const [cols] = await db.execute(
@@ -603,7 +603,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error initializing Option 4 warehouse governance tables:', whErr.message);
         }
 
-        // 20. Notification Policy & Deduplication Columns (email_receipts preference + notification_dispatches dedup_key)
+        // 20. Cột tùy chọn nhận Email biên lai & khóa chống gửi trùng thông báo (dedup_key)
         try {
             const ensureNotifColumn = async (tableName, columnName, columnDef) => {
                 const [cols] = await db.execute(
@@ -636,7 +636,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error initializing notification policy columns:', notifSchemaErr.message);
         }
 
-        // 21. Password Reset Tokens Table (Point 1: Forgot Password)
+        // 21. Bảng password_reset_tokens lưu mã OTP quên mật khẩu
         try {
             await db.execute(`
                 CREATE TABLE IF NOT EXISTS password_reset_tokens (
@@ -656,14 +656,14 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error creating password_reset_tokens table:', pwErr.message);
         }
 
-        // 22. Verified Reader Badge for Reviews (Point 3: Reviews Verification)
+        // 22. Cột xác thực độc giả đã từng mượn sách khi đánh giá sao
         try {
             const [revCols] = await db.execute(
                 `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reviews' AND COLUMN_NAME = 'is_verified_reader'`
             );
             if (revCols.length === 0) {
                 await db.execute('ALTER TABLE reviews ADD COLUMN is_verified_reader TINYINT(1) DEFAULT 0');
-                // Backfill for existing reviews if the user has borrowed the book
+                // Cập nhật xác thực cho các đánh giá cũ nếu độc giả đã từng mượn cuốn sách đó
                 await db.execute(`
                     UPDATE reviews r
                     SET r.is_verified_reader = 1
@@ -678,7 +678,7 @@ async function initOwnerAndConfigTables() {
             console.error('⚠️ [INIT DB] Error ensuring reviews is_verified_reader column:', revErr.message);
         }
 
-        // 23. Ensure Upload Subdirectories Exist (Point 2: Media Storage)
+        // 23. Đảm bảo các thư mục con lưu ảnh tải lên (uploads/) đã được tạo sẵn
         try {
             const fs = require('fs');
             const path = require('path');

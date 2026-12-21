@@ -114,7 +114,7 @@ export function ReaderOnboardingPreferencesModal() {
           setOpen(true);
         }
       } catch {
-        // Silent fail so login flow is never blocked
+        // Bỏ qua lỗi ngầm để không bao giờ chặn luồng đăng nhập
       }
     };
 

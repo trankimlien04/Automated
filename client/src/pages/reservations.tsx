@@ -104,7 +104,7 @@ export default function ReservationsPage() {
   const { confirm, ConfirmDialogComponent } = useConfirm();
   const navigate = useNavigate();
 
-  // Handover QR Verification Modal State (For Librarian)
+  // Trạng thái hộp thoại quét QR đối chiếu khi bàn giao sách đặt trước (Thủ thư)
   const [handoverModalOpen, setHandoverModalOpen] = useState(false);
   const [selectedResv, setSelectedResv] = useState<Reservation | null>(null);
   const [scannedCodeInput, setScannedCodeInput] = useState("");
@@ -115,7 +115,7 @@ export default function ReservationsPage() {
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Mini Map Wayfinding State
+  // Trạng thái bản đồ dẫn đường Mini Map
   const [miniMapOpen, setMiniMapOpen] = useState(false);
   const [miniMapTarget, setMiniMapTarget] = useState<{
     location?: string;
@@ -156,21 +156,21 @@ export default function ReservationsPage() {
     fetchReservations();
   }, []);
 
-  // Cleanup camera scanner on unmount
+  // Dọn dẹp và tắt camera khi rời khỏi trang
   useEffect(() => {
     return () => {
       stopHtml5QrcodeSafely(html5QrCodeRef);
     };
   }, []);
 
-  // Stop camera helper
+  // Hàm dừng camera an toàn
   const stopCamera = async () => {
     await stopHtml5QrcodeSafely(html5QrCodeRef);
     setIsCameraActive(false);
     setIsCameraStarting(false);
   };
 
-  // Start Camera with proper DOM mounting delay
+  // Khởi động camera sau độ trễ nhỏ để khung DOM kịp hiển thị
   const startCamera = async () => {
     setIsCameraStarting(true);
     setIsCameraActive(true);
@@ -270,7 +270,7 @@ export default function ReservationsPage() {
     setBookCopyQrInput("");
   };
 
-  // Verify scanned code against the selected reservation
+  // Đối chiếu mã QR vừa quét với phiếu đặt trước đang chọn
   const isCodeMatch = () => {
     if (!selectedResv || !scannedCodeInput.trim()) return null;
     const input = scannedCodeInput.trim().toUpperCase().replace(/\s+/g, "");
@@ -307,7 +307,7 @@ export default function ReservationsPage() {
     return false;
   };
 
-  // Execute handover with strict QR verification
+  // Thực hiện bàn giao sách đặt trước sau khi đối chiếu đúng mã QR
   const handleConfirmHandover = async () => {
     if (!selectedResv) return;
 
@@ -347,7 +347,7 @@ export default function ReservationsPage() {
     }
   };
 
-  // Reader responds: Accept or Decline hold
+  // Độc giả phản hồi: Xác nhận giữ suất hoặc Từ chối nhận sách
   const handleRespondReservation = (id: number, action: "accept" | "decline", bookTitle: string) => {
     if (action === "accept") {
       confirm({
@@ -420,7 +420,7 @@ export default function ReservationsPage() {
     }
   };
 
-  // Cancel reservation
+  // Hủy yêu cầu đặt trước sách
   const handleCancel = (id: number, bookTitle: string) => {
     confirm({
       title: "Xác nhận hủy đặt trước",
@@ -443,15 +443,15 @@ export default function ReservationsPage() {
 
   const isReader = user?.role === "reader";
 
-  // Filtered reservations for Staff view
+  // Lọc danh sách đặt trước cho giao diện nhân viên thư viện
   const filteredStaffList = resList.filter((r) => {
-    // Admin tab filter
+    // Lọc theo thẻ trạng thái của nhân viên
     if (adminTab === "hold" && !["accepted", "ready"].includes(r.status)) return false;
     if (adminTab === "notified" && r.status !== "notified") return false;
     if (adminTab === "waiting" && !["waiting", "pending"].includes(r.status)) return false;
     if (adminTab === "history" && !["completed", "cancelled", "expired"].includes(r.status)) return false;
 
-    // Search filter
+    // Lọc theo từ khóa tìm kiếm
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
     return (
@@ -462,13 +462,13 @@ export default function ReservationsPage() {
     );
   });
 
-  // Categorized lists for Reader view
+  // Phân nhóm danh sách đặt trước cho giao diện Độc giả
   const readerNotifiedList = resList.filter((r) => r.status === "notified");
   const readerReadyList = resList.filter((r) => ["accepted", "ready"].includes(r.status));
   const readerWaitingList = resList.filter((r) => ["waiting", "pending"].includes(r.status));
   const readerHistoryList = resList.filter((r) => ["completed", "cancelled", "expired"].includes(r.status));
 
-  // Staff Metrics
+  // Các chỉ số thống kê đặt trước dành cho nhân viên
   const totalWaiting = resList.filter((r) => ["waiting", "pending"].includes(r.status)).length;
   const totalNotified = resList.filter((r) => r.status === "notified").length;
   const totalHold = resList.filter((r) => ["accepted", "ready"].includes(r.status)).length;

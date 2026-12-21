@@ -78,10 +78,10 @@ export default function BooksPage() {
   const { user } = useAuth();
   const { confirm, ConfirmDialogComponent } = useConfirm();
 
-  // View mode switcher: 'catalog' | 'rooms' | 'categories'
+  // Chế độ hiển thị kho sách: danh mục ('catalog') | phòng ('rooms') | thể loại ('categories')
   const [activeViewTab, setActiveViewTab] = useState<"catalog" | "rooms" | "categories">("catalog");
 
-  // Filters for catalog
+  // Các bộ lọc cho danh mục sách
   const [q, setQ] = useState(() => searchParams.get("search") || "");
 
   useEffect(() => {
@@ -94,19 +94,19 @@ export default function BooksPage() {
   const [selectedRoomFilter, setSelectedRoomFilter] = useState("all");
   const [selectedShelfFilter, setSelectedShelfFilter] = useState("all");
   
-  // Pagination State for Books Catalog
+  // Trạng thái phân trang cho danh mục sách
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(12); // Default 12 books per page (perfect for 4/3/2 column grids)
   const catalogTopRef = useRef<HTMLDivElement>(null);
 
-  // Room view states
+  // Trạng thái chế độ xem theo Phòng & Kệ
   const [expandedShelves, setExpandedShelves] = useState<Record<string, boolean>>({});
   const [roomSearchQ, setRoomSearchQ] = useState("");
 
-  // Category matrix view states
+  // Trạng thái chế độ xem Ma trận Thể loại <-> Vị trí
   const [categorySearchQ, setCategorySearchQ] = useState("");
 
-  // Relocation Modal State
+  // Trạng thái hộp thoại chuyển vị trí kệ sách
   const [relocateModalOpen, setRelocateModalOpen] = useState(false);
   const [relocatingBook, setRelocatingBook] = useState<Book | null>(null);
   const [relocateRoom, setRelocateRoom] = useState("Phòng 01");
@@ -116,7 +116,7 @@ export default function BooksPage() {
   const [useCustomLocation, setUseCustomLocation] = useState(false);
   const [isSubmittingRelocate, setIsSubmittingRelocate] = useState(false);
 
-  // Form states for adding book (Default 0 physical copies = direct cataloguing of book metadata)
+  // Trạng thái biểu mẫu thêm sách mới (Mặc định 0 bản sao vật lý = biên mục thông tin đầu sách trực tiếp)
   const [newTitle, setNewTitle] = useState("");
   const [selectedAuthor, setSelectedAuthor] = useState("");
   const [selectedPublisher, setSelectedPublisher] = useState("");
@@ -132,7 +132,7 @@ export default function BooksPage() {
   const [newLocation, setNewLocation] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  // Edit Book Metadata modal state (Librarian only; ISBN edit with existing copies/ISBN routes to Owner)
+  // Trạng thái sửa thông tin đầu sách (Thủ thư sửa trực tiếp; sửa ISBN khi đã có bản sao sẽ chuyển Chủ thư viện duyệt)
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -145,19 +145,19 @@ export default function BooksPage() {
   const [editReason, setEditReason] = useState("");
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
-  // Soft-delete / Disposal Proposal modal state
+  // Trạng thái hộp thoại đề xuất thanh lý / ẩn đầu sách
   const [disposalModalOpen, setDisposalModalOpen] = useState(false);
   const [disposingBook, setDisposingBook] = useState<Book | null>(null);
   const [disposalStatus, setDisposalStatus] = useState<"disposed" | "inactive">("disposed");
   const [disposalReason, setDisposalReason] = useState("");
   const [isSubmittingDisposal, setIsSubmittingDisposal] = useState(false);
 
-  // Restock proposal state inside QR dialog
+  // Trạng thái đề xuất nhập bổ sung bản sao trong hộp thoại mã QR
   const [restockQty, setRestockQty] = useState(2);
   const [restockReason, setRestockReason] = useState("");
   const [isSubmittingRestock, setIsSubmittingRestock] = useState(false);
 
-  // Library Spatial Layout Config (Rooms, Shelves per Room, Racks per Shelf)
+  // Cấu hình sơ đồ không gian thư viện (Số phòng, số kệ mỗi phòng, số ngăn mỗi kệ)
   const [layoutConfig, setLayoutConfig] = useState<LibraryLayoutConfig>(() =>
     loadLibraryLayoutConfig()
   );
@@ -169,7 +169,7 @@ export default function BooksPage() {
     return () => window.removeEventListener("athenaeum-layout-updated", handler);
   }, []);
 
-  // Excel Batch Import States (Preview + Validation + Error Report CSV)
+  // Trạng thái nhập sách hàng loạt từ Excel (Xem trước + Kiểm lỗi + Xuất báo cáo lỗi CSV)
   const [isExcelDialogOpen, setIsExcelDialogOpen] = useState(false);
   const [excelParsedData, setExcelParsedData] = useState<any[]>([]);
   const [excelInvalidRows, setExcelInvalidRows] = useState<Array<{ rowNumber: number; title: string; isbn: string; total_copies: any; errors: string[] }>>([]);
@@ -183,18 +183,18 @@ export default function BooksPage() {
   const [authors, setAuthors] = useState<{ id: number; name: string }[]>([]);
   const [publishers, setPublishers] = useState<{ id: number; name: string }[]>([]);
 
-  // QR Code viewing state
+  // Trạng thái hộp thoại xem và in mã QR bản sao
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
   const [selectedBookForQr, setSelectedBookForQr] = useState<Book | null>(null);
   const [bookCopies, setBookCopies] = useState<any[]>([]);
   const [activeBookHolds, setActiveBookHolds] = useState<any[]>([]);
   const [loadingQr, setLoadingQr] = useState(false);
 
-  // Book Detail viewing state
+  // Trạng thái hộp thoại xem chi tiết đầu sách
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedBookForDetail, setSelectedBookForDetail] = useState<Book | null>(null);
 
-  // Mini Map Wayfinding State
+  // Trạng thái bản đồ dẫn đường Mini Map
   const [miniMapOpen, setMiniMapOpen] = useState(false);
   const [miniMapTarget, setMiniMapTarget] = useState<{
     location?: string;
@@ -212,7 +212,7 @@ export default function BooksPage() {
     setShelfAuditOpen(true);
   };
 
-  // Reader's active borrow requests and reservations state
+  // Trạng thái các phiếu mượn và đặt trước đang hoạt động của độc giả
   const [myBorrowRequests, setMyBorrowRequests] = useState<any[]>([]);
   const [myReservations, setMyReservations] = useState<any[]>([]);
   const [myActiveDraft, setMyActiveDraft] = useState<any | null>(null);
@@ -264,7 +264,7 @@ export default function BooksPage() {
     setExpandedShelves(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Open relocation dialog
+  // Mở hộp thoại chuyển vị trí kệ sách
   const handleOpenRelocate = (book: Book) => {
     setRelocatingBook(book);
     const parsed = parseLocation(book.location);
@@ -276,7 +276,7 @@ export default function BooksPage() {
     setRelocateModalOpen(true);
   };
 
-  // Submit relocation update
+  // Gửi yêu cầu cập nhật vị trí kệ sách
   const handleConfirmRelocate = async () => {
     if (!relocatingBook) return;
     const finalLoc = useCustomLocation 
@@ -293,7 +293,7 @@ export default function BooksPage() {
       await api.put(`/books/${relocatingBook.id}`, { location: finalLoc });
       toast.success(`Đã chuyển đầu sách "${relocatingBook.title}" sang vị trí mới: ${finalLoc}`);
       
-      // Update local state
+      // Cập nhật lại dữ liệu trên giao diện
       setBooksList(prev => prev.map(b => b.id === relocatingBook.id ? { ...b, location: finalLoc } : b));
       if (selectedBookForDetail?.id === relocatingBook.id) {
         setSelectedBookForDetail(prev => prev ? { ...prev, location: finalLoc } : null);
@@ -307,7 +307,7 @@ export default function BooksPage() {
     }
   };
 
-  // Spatial aggregation: Room -> Categories, Shelves & Racks (Merged with layoutConfig)
+  // Tổng hợp sơ đồ không gian: Phòng -> Thể loại, Kệ & Ngăn (gộp với cấu hình sơ đồ)
   const spatialRooms = useMemo(() => {
     const map = new Map<string, {
       roomNum: number;
@@ -317,7 +317,7 @@ export default function BooksPage() {
       availableCopiesCount: number;
     }>();
 
-    // Pre-populate rooms from layoutConfig (at least 3 default rooms)
+    // Khởi tạo trước danh sách phòng từ cấu hình sơ đồ (tối thiểu 3 phòng mặc định)
     const maxConfiguredRoom = Math.max(3, layoutConfig.maxRoom || 3);
     for (let r = 1; r <= maxConfiguredRoom; r++) {
       const rName = `Phòng ${pad2(r)}`;
@@ -336,7 +336,7 @@ export default function BooksPage() {
     const result = Array.from(map.values()).map(({ roomNum, roomName }) => {
       const roomBooks = booksList.filter(b => parseLocation(b.location).room === roomName);
 
-      // Categories in this room
+      // Danh sách thể loại sách nằm trong phòng này
       const catMap = new Map<string, { id?: number; name: string; count: number; totalCopies: number }>();
       roomBooks.forEach(b => {
         const catName = b.category_name || "Chưa phân loại";
@@ -346,7 +346,7 @@ export default function BooksPage() {
         catMap.set(catName, existing);
       });
 
-      // Shelves in this room (pre-populate from layoutConfig.shelvesPerRoom[roomNum] or default 6)
+      // Danh sách kệ trong phòng này (lấy theo cấu hình hoặc mặc định 6 kệ)
       const shelfMap = new Map<string, {
         shelfNum: number;
         shelfName: string;
@@ -393,7 +393,7 @@ export default function BooksPage() {
       const sortedShelves = Array.from(shelfMap.values())
         .sort((a, b) => a.shelfName.localeCompare(b.shelfName, undefined, { numeric: true }))
         .map(s => {
-          // Compute max rack on this shelf
+          // Tính số ngăn tối đa hiện có trên kệ này
           let maxRack = Math.max(5, layoutConfig.racksPerShelf[`${roomNum}_${s.shelfNum}`] || 5);
           s.books.forEach(bk => {
             const rkMatch = parseLocation(bk.location).rack.match(/\d+/);
@@ -434,7 +434,7 @@ export default function BooksPage() {
     return result.sort((a, b) => a.roomName.localeCompare(b.roomName, undefined, { numeric: true }));
   }, [booksList, layoutConfig]);
 
-  // Librarian Maker Handlers -> send Room/Shelf/Rack proposals for Owner (Checker) approval
+  // Các hàm xử lý của Thủ thư (Người đề xuất) -> gửi đề xuất đổi Phòng/Kệ/Ngăn cho Chủ thư viện duyệt
   const handleAddRoomToLibrary = () => {
     const currentMaxRoom = spatialRooms.reduce((m, r) => Math.max(m, r.roomNum), layoutConfig.maxRoom || 3);
     const nextRoomNum = currentMaxRoom + 1;
@@ -523,7 +523,7 @@ export default function BooksPage() {
     });
   };
 
-  // Category Matrix aggregation: Category -> Primary Room & Shelves Distribution
+  // Tổng hợp Ma trận thể loại: Thể loại -> Phòng chính và phân bố các kệ
   const categoryMatrix = useMemo(() => {
     const map = new Map<string, {
       categoryId?: number;
@@ -535,7 +535,7 @@ export default function BooksPage() {
       books: Book[];
     }>();
 
-    // Pre-populate with known categories
+    // Khởi tạo trước với các thể loại hiện có
     categories.forEach(c => {
       map.set(c.name, {
         categoryId: c.id,
@@ -605,7 +605,7 @@ export default function BooksPage() {
       .sort((a, b) => b.booksCount - a.booksCount);
   }, [categories, booksList]);
 
-  // Smart placement suggestion for relocating book
+  // Gợi ý vị trí kệ thông minh khi chuyển chỗ cho sách
   const suggestedPlacement = useMemo(() => {
     if (!relocatingBook) return null;
     const catName = relocatingBook.category_name;
@@ -622,7 +622,7 @@ export default function BooksPage() {
     };
   }, [relocatingBook, categoryMatrix]);
 
-  // List of rooms for filters
+  // Danh sách phòng dùng cho bộ lọc
   const availableRooms = useMemo(() => {
     const set = new Set<string>();
     const maxR = Math.max(3, layoutConfig.maxRoom || 3);
@@ -634,7 +634,7 @@ export default function BooksPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [booksList, layoutConfig]);
 
-  // List of shelves for filters
+  // Danh sách kệ dùng cho bộ lọc
   const availableShelves = useMemo(() => {
     const set = new Set<string>();
     let maxS = 6;
@@ -651,7 +651,7 @@ export default function BooksPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [booksList, selectedRoomFilter, layoutConfig]);
 
-  // Dynamic options for Relocation & Add Book (auto-expands when new Rooms, Shelves, or Racks exist)
+  // Danh sách phòng/kệ/ngăn động cho thêm sách và chuyển kệ (tự mở rộng khi có phòng/kệ mới)
   const dynamicRoomOptions = useMemo(() => {
     const set = new Set<string>();
     const maxR = Math.max(3, layoutConfig.maxRoom || 3);
@@ -697,7 +697,7 @@ export default function BooksPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [booksList, relocateRack, newBookRack, layoutConfig]);
 
-  // Filter books by category, room, shelf, and Smart Fuzzy + Semantic Search Engine
+  // Lọc sách theo thể loại, phòng, kệ và công cụ tìm kiếm thông minh (mờ + ngữ nghĩa)
   const smartSearchState = useMemo(() => {
     const preFiltered = booksList.filter((b) => {
       const matchesCategory =
@@ -717,12 +717,12 @@ export default function BooksPage() {
 
   const filtered = smartSearchState.items;
 
-  // Reset to page 1 whenever filters change
+  // Quay về trang 1 mỗi khi bộ lọc thay đổi
   useEffect(() => {
     setCurrentPage(1);
   }, [q, selectedCategoryFilter, selectedRoomFilter, selectedShelfFilter]);
 
-  // Pagination calculations for book catalog
+  // Tính toán chỉ số phân trang cho danh mục sách
   const totalBooks = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalBooks / pageSize));
   const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -764,7 +764,7 @@ export default function BooksPage() {
 
   const hasActiveFilters = q !== "" || selectedCategoryFilter !== "all" || selectedRoomFilter !== "all" || selectedShelfFilter !== "all";
 
-  // Drilldown from Room / Category view to Catalog
+  // Chuyển từ chế độ xem Phòng/Thể loại sang Danh mục sách đã lọc sẵn
   const handleFilterByRoomCategory = (roomName: string, categoryName: string) => {
     setSelectedRoomFilter(roomName);
     setSelectedCategoryFilter(categoryName);
@@ -789,7 +789,7 @@ export default function BooksPage() {
     setActiveViewTab("catalog");
   };
 
-  // Download Sample Excel Template
+  // Tải tệp Excel mẫu để nhập sách hàng loạt
   const handleDownloadTemplate = () => {
     const templateData = [
       {
@@ -839,7 +839,7 @@ export default function BooksPage() {
     toast.success("Đã tải file Excel mẫu về máy thành công!");
   };
 
-  // Export current filtered books to Excel
+  // Xuất danh sách sách đang lọc ra tệp Excel
   const handleExportToExcel = () => {
     if (filtered.length === 0) {
       toast.error("Không có dữ liệu sách để xuất file Excel");
@@ -871,7 +871,7 @@ export default function BooksPage() {
     toast.success(`Đã xuất ${filtered.length} đầu sách ra file Excel thành công!`);
   };
 
-  // Handle Excel upload
+  // Xử lý tải lên và đọc dữ liệu tệp Excel
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1496,7 +1496,7 @@ export default function BooksPage() {
     }
   };
 
-  // Summary counts
+  // Các chỉ số thống kê tổng hợp nhanh
   const totalBooksCount = booksList.length;
   const totalCopiesCount = booksList.reduce((acc, b) => acc + (b.total_copies || 0), 0);
   const availableCopiesCount = booksList.reduce((acc, b) => acc + (b.available_copies || 0), 0);
@@ -1539,7 +1539,7 @@ export default function BooksPage() {
 
       {/* Top Overview Metric Cards (Staff / Warehouse Management only) */}
       {canInspectWarehouse && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           <Card className="border bg-primary/5">
             <CardContent className="p-4 flex items-center justify-between">
               <div>
@@ -2268,7 +2268,7 @@ export default function BooksPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {paginatedBooks.map((b) => (
                 <Card key={b.id} className="group overflow-hidden transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 border flex flex-col justify-between">
                   <div>
@@ -2489,10 +2489,10 @@ export default function BooksPage() {
                         <Button 
                           size="sm" 
                           variant="secondary" 
-                          className="w-full text-xs gap-1.5 shadow-xs h-8"
+                          className="w-full text-xs gap-1.5 shadow-xs h-8 min-w-0 px-2"
                           onClick={() => handleOpenQrDialog(b)}
                         >
-                          <QrCode className="h-3.5 w-3.5" /> Mã QR & Nhập bổ sung bản sao
+                          <QrCode className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Mã QR & Nhập bổ sung bản sao</span>
                         </Button>
                       </div>
                     ) : canInspectWarehouse ? (

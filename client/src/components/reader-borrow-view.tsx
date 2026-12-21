@@ -69,7 +69,7 @@ export function ReaderBorrowView() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"borrowing" | "history" | "borrow_slips" | "return_slips" | "drop_box">("borrowing");
   
-  // Modals & State
+  // Các trạng thái hộp thoại và dữ liệu
   const [searchParams] = useSearchParams();
   const [exitPassModalOpen, setExitPassModalOpen] = useState(false);
   const [myExitPassData, setMyExitPassData] = useState<any>(null);
@@ -101,7 +101,7 @@ export function ReaderBorrowView() {
     return [s];
   };
 
-  // Scanner & Mini Map States
+  // Trạng thái máy quét QR và bản đồ vị trí Mini Map
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [simulatedQrCode, setSimulatedQrCode] = useState("");
@@ -152,7 +152,7 @@ export function ReaderBorrowView() {
       }
       if (profileRes.status === "fulfilled" && profileRes.value.data?.user) {
         setProfile(profileRes.value.data.user);
-        // Sync local storage user with accurate card number
+        // Đồng bộ thông tin người dùng trong bộ nhớ trình duyệt với mã thẻ chính xác
         try {
           const rawUser = localStorage.getItem("user");
           if (rawUser) {
@@ -251,14 +251,14 @@ export function ReaderBorrowView() {
     }
   }, [searchParams]);
 
-  // Clean up camera on unmount
+  // Tắt camera gọn gàng khi đóng màn hình
   useEffect(() => {
     return () => {
       stopHtml5QrcodeSafely(html5QrCodeRef, "reader-qr-reader-viewport");
     };
   }, []);
 
-  // Camera Scanner Functions
+  // Các hàm điều khiển camera quét mã QR
   const startCameraScanner = async () => {
     setIsCameraActive(true);
     setTimeout(async () => {
@@ -405,7 +405,7 @@ export function ReaderBorrowView() {
     });
   };
 
-  // Precise Card Number from database profile
+  // Mã thẻ độc giả chính xác lấy từ hồ sơ cơ sở dữ liệu
   const cardNumber =
     profile?.card_number ||
     user?.cardNumber ||
@@ -416,7 +416,7 @@ export function ReaderBorrowView() {
     ? new Date(profile.card_expiry).toLocaleDateString("vi-VN")
     : null;
 
-  // Function to download the QR code image
+  // Hàm tải xuống ảnh mã QR
   const handleDownloadQr = () => {
     const canvas = document.getElementById("reader-card-qr-canvas") as HTMLCanvasElement;
     if (!canvas) {
@@ -433,7 +433,7 @@ export function ReaderBorrowView() {
     toast.success(`Đã tải ảnh mã QR thẻ thư viện (${cardNumber}) về máy!`);
   };
 
-  // Renew handler
+  // Hàm xử lý gia hạn thời gian mượn sách
   const handleRenew = (id: number, title: string) => {
     confirm({
       title: "Xác nhận gia hạn mượn sách",

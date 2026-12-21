@@ -16,7 +16,7 @@ import { installGlobalCameraGuard, forceStopAllCameraStreams } from "@/utils/cam
 
 installGlobalCameraGuard();
 
-// Import pages
+// Nhập các trang giao diện (Pages)
 import LoginPage from "./pages/login";
 import Dashboard from "./pages/index";
 import BooksPage from "./pages/books";
@@ -191,7 +191,7 @@ interface ProtectedRouteProps {
   allowedRoles?: string[];
 }
 
-// Protected Route wrapper with RBAC (Role-based access control)
+// Component bảo vệ đường dẫn theo vai trò (Phân quyền RBAC)
 function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { token, user, loading } = useAuth();
 
@@ -208,7 +208,7 @@ function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    // If authenticated but role is not allowed, redirect to home page
+    // Nếu đã đăng nhập nhưng vai trò không được phép, chuyển về trang chủ
     return <Navigate to="/" replace />;
   }
 

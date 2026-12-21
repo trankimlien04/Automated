@@ -353,7 +353,7 @@ class DropBoxIncidentController {
                 );
                 attachments = attRows;
             } catch (e) {
-                // Table might be pending migration
+                // Bảng có thể chưa được khởi tạo migration
             }
 
             // Lấy biên bản bàn giao sách nếu có (handover_protocols)

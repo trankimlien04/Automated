@@ -3,10 +3,10 @@ const router = express.Router();
 const borrowController = require('../controllers/borrowController');
 const { authenticateToken, requireRole } = require('../middlewares/authMiddleware');
 
-// Get borrow records / history (available to everyone, but readers only see theirs)
+// Lấy danh sách / lịch sử mượn trả (độc giả chỉ xem được phiếu của chính mình)
 router.get('/records', authenticateToken, borrowController.getBorrowRecords);
 
-// Borrow a book (Librarian/Admin or Reader Self-Service)
+// Cho mượn sách (Thủ thư tại quầy hoặc Độc giả tự phục vụ)
 router.post('/borrow', authenticateToken, borrowController.borrowBook);
 
 // Borrow Requests (Đăng ký mượn online / Giỏ mượn sách có sẵn)
@@ -15,7 +15,7 @@ router.post('/requests', authenticateToken, borrowController.createBorrowRequest
 router.delete('/requests/:id', authenticateToken, borrowController.cancelBorrowRequest);
 router.post('/requests/:id/fulfill', authenticateToken, requireRole(['librarian']), borrowController.fulfillBorrowRequest);
 
-// Return a book (Only Librarian at counter) & Counter Return Session
+// Trả sách tại quầy (chỉ Thủ thư thực hiện)
 router.post('/return', authenticateToken, requireRole(['librarian']), borrowController.returnBook);
 router.post('/return-session', authenticateToken, requireRole(['librarian']), borrowController.returnCounterSession);
 
@@ -39,21 +39,21 @@ router.get('/exit-passes/active-list', authenticateToken, requireRole(['admin', 
 router.post('/exit-passes/verify', authenticateToken, requireRole(['admin', 'librarian', 'owner']), borrowController.verifyExitPass);
 router.post('/exit-passes/clear', authenticateToken, requireRole(['librarian']), borrowController.clearExitPass);
 
-// Batch Return Books (Librarian receives multiple books in 1 scan / 1 click)
+// Trả nhiều sách cùng lúc trong 1 phiên tại quầy Thủ thư
 router.post('/batch-return-preview', authenticateToken, requireRole(['librarian']), borrowController.previewBatchReturn);
 router.post('/batch-return', authenticateToken, requireRole(['librarian']), borrowController.batchReturnBooks);
 
 
-// Renew a book borrow record
+// Gia hạn thời gian mượn sách
 router.post('/renew', authenticateToken, borrowController.renewBook);
 
-// Get reader checkout info and pending requests when scanning Reader Card QR (Only Librarian)
+// Lấy thông tin độc giả & phiếu nháp khi quét mã QR thẻ tại quầy (chỉ Thủ thư)
 router.get('/reader-checkout-info/:cardNumber', authenticateToken, requireRole(['librarian']), borrowController.getReaderCheckoutInfo);
 
-// Approve and fulfill reservation into borrow record (Only Librarian)
+// Duyệt và chuyển đơn đặt trước thành phiếu mượn chính thức (chỉ Thủ thư)
 router.post('/approve-reservation', authenticateToken, requireRole(['librarian']), borrowController.approveReservation);
 
-// Check book copy information by QR code
+// Tra cứu thông tin bản sao sách theo mã QR
 router.get('/check-copy/:qrCode', authenticateToken, borrowController.checkBookCopy);
 
 // Draft Borrow Bundle (Phiếu mượn nháp nhiều quyển & Mã QR duyệt nhanh)

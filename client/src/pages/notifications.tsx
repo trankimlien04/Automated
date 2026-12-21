@@ -84,7 +84,7 @@ export default function NotificationsPage() {
   const [activeTab, setActiveTab] = useState<"all" | "unread" | "borrow" | "reservation" | "fine" | "system">("all");
   const [searchFilter, setSearchFilter] = useState("");
 
-  // Broadcast Modal state
+  // Trạng thái hộp thoại gửi thông báo phát loa toàn hệ thống
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
   const [broadcastTitle, setBroadcastTitle] = useState("");
   const [broadcastMessage, setBroadcastMessage] = useState("");
@@ -144,7 +144,7 @@ export default function NotificationsPage() {
       const response = await api.get("/notifications/preferences");
       setEmailReceipts(Boolean(response.data?.emailReceipts));
     } catch {
-      // Fallback gracefully if preferences haven't been initialized yet
+      // Xử lý dự phòng an toàn nếu người dùng chưa khởi tạo tùy chọn thông báo
     }
   };
 
@@ -236,7 +236,7 @@ export default function NotificationsPage() {
     }
   };
 
-  // Batch Selection Handlers
+  // Các hàm xử lý chọn hàng loạt thông báo
   const handleToggleSelect = (id: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setSelectedIds(prev =>
@@ -351,7 +351,7 @@ export default function NotificationsPage() {
     }
   };
 
-  // Helper to categorize each notification by business domain & 3-tier Smart Reminder urgency
+  // Hàm phân loại thông báo theo nhóm nghiệp vụ và mức độ khẩn cấp nhắc hạn 3 cấp
   const getNotificationDetails = (noti: Notification) => {
     const title = (noti.title || "").toLowerCase();
     const msg = (noti.message || "").toLowerCase();
@@ -547,7 +547,7 @@ export default function NotificationsPage() {
       };
     }
 
-    // Default system broadcast / info
+    // Mặc định: thông báo hệ thống / tin tức chung
     return {
       category: "system",
       badge: noti.type === "warning" ? "Cảnh báo" : noti.type === "reminder" ? "Nhắc nhở" : "Thông báo chung",
@@ -577,7 +577,7 @@ export default function NotificationsPage() {
 
   const filteredList = useMemo(() => {
     return notiList.filter((n) => {
-      // Tab filter
+      // Lọc danh sách theo thẻ (Tab) đang chọn
       if (activeTab === "unread" && n.is_read) return false;
       const details = getNotificationDetails(n);
       if (activeTab === "borrow" && details.category !== "borrow") return false;
@@ -585,7 +585,7 @@ export default function NotificationsPage() {
       if (activeTab === "fine" && details.category !== "fine") return false;
       if (activeTab === "system" && details.category !== "system") return false;
 
-      // Text search filter
+      // Lọc danh sách theo từ khóa tìm kiếm
       if (searchFilter.trim()) {
         const q = searchFilter.toLowerCase();
         const match = n.title.toLowerCase().includes(q) || n.message.toLowerCase().includes(q);
@@ -727,9 +727,9 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-3 min-w-0">
         {/* Main Notifications Box */}
-        <Card className="lg:col-span-2 border-border/80 shadow-xs">
+        <Card className="lg:col-span-2 border-border/80 shadow-xs min-w-0 overflow-hidden">
           <CardHeader className="pb-3 border-b border-border/50">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -909,12 +909,12 @@ export default function NotificationsPage() {
                     </div>
 
                     {/* Content */}
-                    <div className="flex-1 min-w-0 pr-8">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4.5 font-medium ${badgeCls}`}>
+                    <div className="flex-1 min-w-0 pr-6 sm:pr-8">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0.5 h-auto font-medium whitespace-normal ${badgeCls}`}>
                           {badge}
                         </Badge>
-                        <h4 className={`text-xs ${!n.is_read ? "font-bold text-foreground" : "font-medium text-foreground/90"}`}>
+                        <h4 className={`text-xs break-words ${!n.is_read ? "font-bold text-foreground" : "font-medium text-foreground/90"}`}>
                           {n.title}
                         </h4>
                         {!n.is_read && (
@@ -922,7 +922,7 @@ export default function NotificationsPage() {
                         )}
                       </div>
 
-                      <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+                      <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed break-words">
                         {n.message}
                       </p>
 
@@ -943,11 +943,11 @@ export default function NotificationsPage() {
                                   <span>Gia hạn nhanh 1-Chạm (+7 ngày)</span>
                                 </Button>
                               ) : sr.borrow_record_id && sr.renewal_count >= 1 ? (
-                                <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 py-0.5">
+                                <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 py-0.5 whitespace-normal h-auto text-left">
                                   ✅ Đã gia hạn 1/1 lần (+7 ngày) • Hạn trả: {sr.due_date ? new Date(sr.due_date).toLocaleDateString("vi-VN") : "---"}
                                 </Badge>
                               ) : sr.borrow_record_id && sr.waiting_reservations > 0 ? (
-                                <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 py-0.5">
+                                <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 py-0.5 whitespace-normal h-auto text-left">
                                   ⏳ Đang có người đặt trước (Không thể gia hạn)
                                 </Badge>
                               ) : null}

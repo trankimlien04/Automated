@@ -62,7 +62,7 @@ class TfidfEngine {
         const N = books.length;
         const bookTokensMap = new Map(); // bookId -> string[]
         const dfMap = new Map(); // term -> number of docs containing term
-        const bookMetadata = new Map(); // bookId -> book info
+        const bookMetadata = new Map(); // mã sách -> thông tin sách
 
         // 1. Phân tích token cho từng tài liệu và tính Document Frequency (DF)
         for (const book of books) {
@@ -100,7 +100,7 @@ class TfidfEngine {
         }
 
         // 3. Xây dựng vector TF-IDF và chuẩn hóa L2 cho từng cuốn sách
-        const bookVectors = new Map(); // bookId -> Map<term, normalizedWeight>
+        const bookVectors = new Map(); // mã sách -> Map<từ khóa, trọng số đã chuẩn hóa>
 
         for (const [bookId, tokens] of bookTokensMap.entries()) {
             if (tokens.length === 0) {

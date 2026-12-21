@@ -130,12 +130,12 @@ export async function stopHtml5QrcodeSafely(
         await scanner.stop();
       }
     } catch {
-      // ignore stop errors
+      // bỏ qua lỗi nếu camera đã dừng trước đó
     }
     try {
       scanner.clear();
     } catch {
-      // ignore clear errors
+      // bỏ qua lỗi khi dọn dẹp vùng hiển thị camera
     }
   }
 

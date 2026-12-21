@@ -136,7 +136,7 @@ function initCronJobs() {
         })
         .catch(() => {});
 
-    // Immediately run overdue fine sync on startup
+    // Chạy đồng bộ trạng thái quá hạn ngay khi khởi động máy chủ
     syncOverdueFines().catch(err => console.error('Initial fine sync error:', err));
 
     // Chạy bù 1 lần nếu server bật hoặc tỉnh lại sau 08:00 sáng mà hôm nay chưa quét
@@ -147,14 +147,14 @@ function initCronJobs() {
         startupCatchUpTimer.unref();
     }
 
-    // Run every day at 00:00 AM (local timezone) to sync overdue discipline records and notify staff
+    // Chạy hằng ngày lúc 00:00 để đồng bộ các phiếu quá hạn và gửi cảnh báo cho nhân sự
     cron.schedule('0 0 * * *', async () => {
         console.log('🔄 [CRON JOB] Running daily midnight discipline sync...');
         try {
-            // 1. Sync all overdue violations using normalized calendar calculation
+            // 1. Đồng bộ toàn bộ vi phạm quá hạn theo ngày dương lịch chuẩn
             await syncOverdueFines();
 
-            // 2. Find unreturned overdue records to alert readers and staff
+            // 2. Tìm các sách quá hạn chưa trả để nhắc nhở độc giả và thủ thư
             const [overdueRecords] = await db.execute(`
                 SELECT br.*, u.id as u_id, u.full_name, u.status as user_status, b.title
                 FROM borrow_records br
@@ -167,7 +167,7 @@ function initCronJobs() {
             for (const record of overdueRecords) {
                 const { overdueDays } = calculateOverdue(record.due_date);
 
-                // Case 1 (OVERDUE) blocks borrow & reserve automatically via getReaderCirculationStatus without changing account status
+                // Trường hợp quá hạn tự động chặn mượn & đặt trước qua getReaderCirculationStatus mà không cần khóa cứng tài khoản
                 if (overdueDays > 0 && overdueDays % 3 === 1) {
                     await db.execute('INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "warning")', [
                         record.u_id,
@@ -192,13 +192,13 @@ function initCronJobs() {
         }
     }, { timezone: LIBRARY_TIMEZONE });
 
-    // Run every day at 08:00 AM (local timezone) to send reminders (T-2, T-0, milestone overdue + expiring cards)
+    // Chạy hằng ngày lúc 08:00 sáng để gửi Email nhắc hạn (trước 2 ngày, đúng hạn, quá hạn & thẻ sắp hết hạn)
     morningCronTask = cron.schedule('0 8 * * *', async () => {
         console.log(`📢 [CRON JOB 08:00 ${LIBRARY_TIMEZONE}] Running morning multi-channel reminders (In-app + Email)...`);
         await executeMorningRemindersJob('cron_0800');
     }, { timezone: LIBRARY_TIMEZONE });
 
-    // Run every 2 minutes: Stage 3 Incident SLA & Outbox background workers
+    // Chạy mỗi 2 phút: kiểm tra thời hạn xử lý sự cố (SLA) và gửi Email trong hàng đợi (Outbox)
     cron.schedule('*/2 * * * *', async () => {
         try {
             const IncidentOutboxService = require('./incidentOutboxService');
@@ -229,7 +229,7 @@ function initCronJobs() {
         }
     }, { timezone: LIBRARY_TIMEZONE });
 
-    // Run every 15 minutes to release expired online borrow requests (24h hold), drafts, reservations (48h/24h hold), and catch up missed 08:00 sleep/wake cycles
+    // Chạy mỗi 15 phút: tự thu hồi phiếu nháp quá 24h, suất đặt trước quá 48h và chạy bù lượt nhắc 08:00 nếu máy chủ vừa tắt mở lại
     cron.schedule('*/15 * * * *', async () => {
         runCatchUpIfMissedMorningCron().catch(() => {});
         try {

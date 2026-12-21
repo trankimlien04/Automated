@@ -219,14 +219,14 @@ exports.createReservation = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng cung cấp mã đầu sách đặt trước' });
         }
 
-        // Check user active
+        // Kiểm tra tài khoản độc giả đang hoạt động
         const [users] = await db.execute('SELECT full_name, card_number, email, status FROM users WHERE id = ?', [userId]);
         if (users.length === 0 || users[0].status !== 'active') {
             return res.status(403).json({ message: 'Tài khoản của bạn hiện không thể thực hiện đặt trước' });
         }
         const user = users[0];
 
-        // Check book exists and is active
+        // Kiểm tra đầu sách tồn tại và đang lưu hành
         const [books] = await db.execute(
             "SELECT title, available_copies, total_copies FROM books WHERE id = ? AND COALESCE(status, 'active') = 'active'",
             [bookId]
@@ -253,7 +253,7 @@ exports.createReservation = async (req, res) => {
             });
         }
 
-        // Check multi-cause non-monetary circulation eligibility (OVERDUE / PENDING_REMEDIATION / SUSPENDED / ACCOUNT_LOCKED)
+        // Kiểm tra điều kiện lưu thông đa nguyên nhân (Quá hạn / Chờ khắc phục / Tạm ngưng / Khóa thẻ)
         await syncOverdueFines(userId);
         const circStatus = await getReaderCirculationStatus(userId);
         if (!circStatus) {
@@ -266,7 +266,7 @@ exports.createReservation = async (req, res) => {
             });
         }
 
-        // Check if there is already an active reservation for this book by this user
+        // Kiểm tra xem độc giả này đã có đơn đặt trước đang chờ cho cuốn sách này chưa
         const [existing] = await db.execute(
             'SELECT id FROM reservations WHERE user_id = ? AND book_id = ? AND status IN ("waiting", "pending", "notified", "ready", "accepted")',
             [userId, bookId]
@@ -645,7 +645,7 @@ exports.cancelReservation = async (req, res) => {
     const { role } = req.user;
 
     try {
-        // Find reservation
+        // Tìm đơn đặt trước
         const [reservations] = await db.execute(`
             SELECT r.*, b.id as book_real_id, b.title as book_title, u.full_name as reader_name
             FROM reservations r
@@ -659,7 +659,7 @@ exports.cancelReservation = async (req, res) => {
         }
         const resv = reservations[0];
 
-        // Readers can only cancel their own reservations
+        // Độc giả chỉ được phép hủy đơn đặt trước của chính mình
         if (role === 'reader' && resv.user_id !== userId) {
             return res.status(403).json({ message: 'Bạn không có quyền hủy phiếu đặt trước này' });
         }
@@ -740,7 +740,7 @@ exports.cancelReservation = async (req, res) => {
                 }
             }
 
-            // Insert notification for reader
+            // Gửi thông báo vào hộp thư cho độc giả
             await connection.execute(
                 'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
                 [

@@ -79,7 +79,7 @@ async function applyLateReturnSuspension(conn, userId, dueDateInput, returnDateI
         };
     }
 
-    // Extend from current suspended_until (if still active) or NOW(), capped at maxSuspensionDays from NOW()
+    // Cộng dồn thời gian tạm ngưng quyền mượn (không vượt quá số ngày tạm ngưng tối đa theo quy chế)
     await conn.execute(
         `UPDATE users
          SET suspended_until = LEAST(
@@ -138,7 +138,7 @@ async function syncOverdueFines(userId = null) {
               AND DATE(IFNULL(br.drop_box_at, br.return_date)) > DATE(br.due_date)
         `);
 
-        // 1.3. Borrowing and still within due date -> remove any stale overdue ledger row
+        // 1.3. Đang mượn và vẫn còn trong hạn -> xóa dòng quá hạn cũ nếu có
         await db.execute(`
             DELETE f FROM fines f
             JOIN borrow_records br ON f.borrow_record_id = br.id

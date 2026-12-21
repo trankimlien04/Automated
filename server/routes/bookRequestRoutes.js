@@ -3,19 +3,19 @@ const router = express.Router();
 const bookRequestController = require('../controllers/bookRequestController');
 const { authenticateToken, requireRole } = require('../middlewares/authMiddleware');
 
-// Authenticated users can read the Owner-approved warehouse room/shelf/rack layout
+// Người dùng đã đăng nhập được xem sơ đồ Phòng – Kệ – Ngăn đã được Chủ thư viện duyệt
 router.get('/layout', authenticateToken, bookRequestController.getWarehouseLayout);
 
-// Librarian (Maker), Admin (Supervisor), Owner (Checker) can inspect warehouse proposals
+// Thủ thư (Người lập), Quản trị viên (Giám sát) và Chủ thư viện (Người duyệt) được xem danh sách đề xuất kho
 router.get('/', authenticateToken, requireRole(['librarian', 'admin', 'owner']), bookRequestController.getBookRequests);
 
-// Only Librarian creates warehouse asset proposals (Admin cannot manipulate stock, Owner reviews)
+// Chỉ Thủ thư được lập phiếu đề xuất kho (Quản trị viên không can thiệp kho, Chủ thư viện duyệt)
 router.post('/', authenticateToken, requireRole(['librarian']), bookRequestController.createBookRequest);
 
-// Only Owner approves/rejects warehouse proposals (no self-approval enforced in controller)
+// Chỉ Chủ thư viện được duyệt/từ chối phiếu đề xuất kho (chặn tự duyệt trong controller)
 router.patch('/:id/review', authenticateToken, requireRole(['owner']), bookRequestController.reviewBookRequest);
 
-// Only Librarian creator can cancel a pending proposal
+// Chỉ Thủ thư đã tạo phiếu mới được hủy phiếu đang chờ duyệt
 router.patch('/:id/cancel', authenticateToken, requireRole(['librarian']), bookRequestController.cancelBookRequest);
 
 module.exports = router;

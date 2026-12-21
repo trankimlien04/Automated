@@ -92,7 +92,7 @@ export function CirculationHistoryView() {
   const [selectedReturnSlip, setSelectedReturnSlip] = useState<ReturnSlipData | null>(null);
   const [returnSlipModalOpen, setReturnSlipModalOpen] = useState(false);
 
-  // Missing incident resolution modal states
+  // Trạng thái hộp thoại xử lý sự cố thiếu sách
   const [selectedIncident, setSelectedIncident] = useState<Transaction | null>(null);
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
   const [incidentProgressNote, setIncidentProgressNote] = useState("");
@@ -120,7 +120,7 @@ export function CirculationHistoryView() {
       const rawRecords: Transaction[] = Array.isArray(res.data) ? res.data : [];
       const rawSlips: any[] = Array.isArray(slipsRes.data) ? slipsRes.data : [];
 
-      // 1. Deduplicate borrow records by id (prevents duplicate rows if multiple fine records exist)
+      // 1. Loại bỏ bản ghi mượn trùng ID (tránh hiện lặp dòng khi có nhiều biên bản vi phạm)
       const recordMap = new Map<number, Transaction>();
       for (const r of rawRecords) {
         if (!recordMap.has(r.id)) {
@@ -134,14 +134,14 @@ export function CirculationHistoryView() {
       }
       const uniqueRecords = Array.from(recordMap.values());
 
-      // Normalize existing slips
+      // Chuẩn hóa danh sách phiếu mượn chính thức hiện có
       const normalizedSlips = rawSlips.map((s: any) => ({
         ...s,
         pass_code: (s.pass_code || "").replace(/^PASS-EXP-/i, "PM-BRW-"),
         items: Array.isArray(s.items) ? s.items : []
       }));
 
-      // 2. Link every borrow record with its Official Borrow Slip (or synthesize one by reader + borrow day)
+      // 2. Gắn mỗi bản ghi mượn với Phiếu mượn chính thức (hoặc tự gom nhóm theo độc giả + ngày mượn)
       const synthesizedGroups = new Map<string, any>();
 
       const enrichedRecords = uniqueRecords.map((r) => {
@@ -205,7 +205,7 @@ export function CirculationHistoryView() {
         return { ...r, pass_code: grp.pass_code };
       });
 
-      // Merge normalizedSlips and synthesizedGroups without duplicate pass_code
+      // Gộp phiếu chính thức và nhóm tổng hợp, tránh trùng mã phiếu (pass_code)
       const mergedSlipsMap = new Map<string, any>();
       for (const s of normalizedSlips) {
         if (s.pass_code) mergedSlipsMap.set(s.pass_code, s);

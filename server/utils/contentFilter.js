@@ -3,7 +3,7 @@
  * Detects vulgarity, abusive language, and inappropriate slurs.
  */
 
-// Normalized sensitive keywords (lowercase, accents removed or with accents)
+// Danh sách từ khóa nhạy cảm đã chuẩn hóa (chữ thường, có dấu và không dấu)
 const PROFANITY_PATTERNS = [
     /\b(đụ|đụ má|đụ mẹ|đm|dcm|đcm|vcl|vcll|vl|đéo|đếch|vãi lồn|lồn|buồi|cặc|chó đẻ|óc chó|đĩ|con đĩ|bú liếm)\b/i,
     /\b(fuck|shit|bitch|asshole|bastard|dick|pussy)\b/i,

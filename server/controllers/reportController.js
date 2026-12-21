@@ -306,19 +306,19 @@ exports.getDemandForecast = async (req, res) => {
 exports.getDashboardStats = async (req, res) => {
     try {
         await syncOverdueFines();
-        // 1. Total active books
+        // 1. Tổng số đầu sách đang hoạt động
         const [books] = await db.execute("SELECT COUNT(*) as count FROM books WHERE COALESCE(status, 'active') = 'active'");
         
-        // 2. Total copies of active books
+        // 2. Tổng số bản sao của các đầu sách đang hoạt động
         const [copies] = await db.execute("SELECT COUNT(*) as count FROM book_copies bc JOIN books b ON bc.book_id = b.id WHERE COALESCE(b.status, 'active') = 'active'");
 
-        // 3. Active readers (status = active and role = reader)
+        // 3. Số độc giả đang hoạt động (status = active, role = reader)
         const [readers] = await db.execute('SELECT COUNT(*) as count FROM users WHERE role = "reader" AND status = "active"');
 
         // 4. Currently borrowing
         const [borrowing] = await db.execute('SELECT COUNT(*) as count FROM borrow_records WHERE status = "borrowing"');
 
-        // 5. Active reservations (waiting, pending, notified, accepted, ready)
+        // 5. Số đơn đặt trước đang chờ xử lý
         const [reservations] = await db.execute('SELECT COUNT(*) as count FROM reservations WHERE status IN ("waiting", "pending", "notified", "accepted", "ready")');
 
         // 6. Overdue copies & non-monetary discipline metrics (SUSPENDED, PENDING_REMEDIATION)
@@ -357,7 +357,7 @@ exports.getDashboardStats = async (req, res) => {
             }
             pendingRemediationCount = incidentBreakdown.pendingAudit + incidentBreakdown.investigating + incidentBreakdown.awaitingReader;
         } catch (e) {
-            // fallback
+            // dự phòng khi không có dữ liệu
         }
 
         const [popular] = await db.execute(`
@@ -393,7 +393,7 @@ exports.getDashboardStats = async (req, res) => {
             LIMIT 10
         `);
 
-        // 8. Active discipline & remediation cases from drop_box_incidents (100% Non-Monetary)
+        // 8. Các hồ sơ sự cố & khắc phục hiện vật từ drop_box_incidents (100% không thu tiền phạt)
         let activeViolationsList = [];
         try {
             const [incidentRows] = await db.execute(`
@@ -451,7 +451,7 @@ exports.getAnalytics = async (req, res) => {
     try {
         const period = req.query.period || 'month';
         
-        // 1. Calculate time filter condition
+        // 1. Tính điều kiện lọc theo khoảng thời gian
         let borrowDateFilter = '';
         let returnDateFilter = '';
         let fineDateFilter = '';
@@ -531,7 +531,7 @@ exports.getAnalytics = async (req, res) => {
                 ORDER BY DATE_FORMAT(d.m_date, '%Y-%m') ASC
             `;
         } else {
-            // Default: 'month' (Current month / last 4 weeks)
+            // Mặc định: 'month' (tháng hiện tại / 4 tuần gần nhất)
             borrowDateFilter = 'br.borrow_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)';
             returnDateFilter = 'br.return_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)';
             fineDateFilter = 'f.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)';
@@ -553,10 +553,10 @@ exports.getAnalytics = async (req, res) => {
             `;
         }
 
-        // Run queries in parallel
+        // Chạy song song các câu truy vấn thống kê
         const [trendRows] = await db.execute(trendQuery);
 
-        // 2. On time return rate
+        // 2. Tỷ lệ trả sách đúng hạn
         const [returnStats] = await db.execute(`
             SELECT 
                 COUNT(*) as total_returned,
@@ -569,7 +569,7 @@ exports.getAnalytics = async (req, res) => {
         const onTimeCount = Number(returnStats[0]?.on_time_count) || 0;
         const onTimeRate = totalReturned > 0 ? Number(((onTimeCount / totalReturned) * 100).toFixed(1)) : 100;
 
-        // 3. Top Books in period
+        // 3. Top đầu sách được mượn nhiều nhất trong kỳ
         const [topBooks] = await db.execute(`
             SELECT b.id, b.title, a.name as author_name, COUNT(br.id) as borrows
             FROM borrow_records br
@@ -582,7 +582,7 @@ exports.getAnalytics = async (req, res) => {
             LIMIT 7
         `);
 
-        // Fallback top books if none in period
+        // Dự phòng lấy Top sách chung nếu trong kỳ chưa có lượt mượn
         let finalTopBooks = topBooks;
         if (finalTopBooks.length === 0) {
             const [allTimeTop] = await db.execute(`
@@ -610,7 +610,7 @@ exports.getAnalytics = async (req, res) => {
             LIMIT 6
         `);
 
-        // 5. Non-monetary violation incidents trend from drop_box_incidents (100% Non-Monetary)
+        // 5. Xu hướng sự cố vi phạm không thu tiền phạt theo thời gian
         let violationTrendQuery = '';
         if (period === 'day') {
             violationTrendQuery = `
@@ -706,13 +706,13 @@ exports.getAnalytics = async (req, res) => {
             }
             pendingRemediationsCount = incidentBreakdown.pendingAudit + incidentBreakdown.investigating + incidentBreakdown.awaitingReader;
         } catch (e) {
-            // fallback
+            // dự phòng khi không có dữ liệu
         }
 
         const [activeOverdueCountRows] = await db.execute(`SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowing' AND DATE(due_date) < CURDATE()`);
         const [suspendedReadersRows] = await db.execute(`SELECT COUNT(*) as count FROM users WHERE role = 'reader' AND suspended_until IS NOT NULL AND suspended_until > NOW()`);
 
-        // 7. Detailed Transactions in period (with exact hour/minute/second)
+        // 7. Danh sách giao dịch chi tiết trong kỳ (kèm giờ/phút/giây chính xác)
         const [transactions] = await db.execute(`
             (
                 SELECT 

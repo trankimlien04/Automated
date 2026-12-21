@@ -46,13 +46,13 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
   const [selectedRecordId, setSelectedRecordId] = useState<number | null>(null);
   const [selectedMissingId, setSelectedMissingId] = useState<number | null>(null);
 
-  // Barcode / QR scanning state for physical books taken from drop-box (Stage 2)
+  // Trạng thái quét mã vạch/QR cho sách vật lý lấy từ Hòm trả 24/7 (Giai đoạn 2)
   const [barcodeInput, setBarcodeInput] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<any | null>(null);
   const [scannedHighlightRecordId, setScannedHighlightRecordId] = useState<number | null>(null);
 
-  // Camera QR Scanner state for Drop Box audit
+  // Trạng thái camera quét QR khi kiểm kê Hòm trả 24/7
   const [qrCameraOpen, setQrCameraOpen] = useState(false);
   const [isCameraRunning, setIsCameraRunning] = useState(false);
   const qrScannerRef = useRef<Html5Qrcode | null>(null);
@@ -169,11 +169,11 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
     }
   };
 
-  // Investigation note state for missing incidents
+  // Trạng thái ghi chú điều tra cho sự cố thiếu sách
   const [newProgressNote, setNewProgressNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
 
-  // Damage / loss incident reporting sub-dialog (non-monetary physical remediation)
+  // Hộp thoại lập biên bản hư hỏng/mất sách (khắc phục hiện vật phi tài chính)
   const [damageDialogOpen, setDamageDialogOpen] = useState(false);
   const [selectedRecordForDamage, setSelectedRecordForDamage] = useState<any | null>(null);
   const [damageNote, setDamageNote] = useState("Rách trang sách / ướt bìa");
@@ -290,7 +290,7 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
     }
   };
 
-  // Filtered pending items by query
+  // Lọc danh sách sách chờ kiểm kê theo từ khóa tìm kiếm
   const filteredPendingItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return dropItems;
@@ -302,7 +302,7 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
     ));
   }, [dropItems, searchTerm]);
 
-  // Filtered missing items by query
+  // Lọc danh sách sự cố thiếu sách theo từ khóa tìm kiếm
   const filteredMissingItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return missingItems;
@@ -315,7 +315,7 @@ export function BookDropAuditModal({ open, onOpenChange, onSuccess, initialTab =
     ));
   }, [missingItems, searchTerm]);
 
-  // Current active records
+  // Danh sách bản ghi đang hiển thị theo tab hiện tại
   const currentPendingRecord = useMemo(() => {
     if (!filteredPendingItems.length) return null;
     return filteredPendingItems.find((it) => it.record_id === selectedRecordId) || filteredPendingItems[0];

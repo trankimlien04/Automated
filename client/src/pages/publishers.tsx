@@ -28,14 +28,14 @@ export default function PublishersPage() {
   const [loading, setLoading] = useState(true);
   const { confirm, ConfirmDialogComponent } = useConfirm();
 
-  // Search & Pagination
+  // Tìm kiếm và phân trang
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   
-  // Form states
+  // Các trạng thái biểu mẫu (Form)
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [currentId, setCurrentId] = useState<number | null>(null);

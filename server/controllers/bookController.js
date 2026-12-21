@@ -25,7 +25,7 @@ const normalizeBooksInventory = async () => {
             WHERE available_copies > total_copies OR available_copies < 0
         `);
     } catch (e) {
-        // Ignore if table locked
+        // Bỏ qua nếu bảng đang bị khóa
     }
 };
 
@@ -44,7 +44,7 @@ exports.getAllBooks = async (req, res) => {
             WHERE COALESCE(b.status, 'active') = 'active'
         `);
 
-        // Batch-fetch active borrow due_dates, hold expiries & waiting reservation counts for Smart Wait-Time Predictor
+        // Lấy hàng loạt hạn trả đang mượn, hạn giữ chỗ & số người chờ đặt trước để dự báo ngày có sách
         const [activeBorrows] = await db.execute(`
             SELECT bc.book_id, br.due_date
             FROM borrow_records br
@@ -142,7 +142,7 @@ exports.getBookById = async (req, res) => {
             return res.status(404).json({ message: 'Không tìm thấy sách' });
         }
 
-        // Get copies enriched with current active borrower & shelf verification details
+        // Lấy danh sách bản sao kèm thông tin người đang mượn và trạng thái kiểm kê kệ
         const [copies] = await db.execute(`
             SELECT bc.*, 
                    br.id as active_borrow_id, br.borrow_date, br.due_date,
@@ -559,7 +559,7 @@ exports.deleteBook = async (req, res) => {
     }
 };
 
-// Batch Import Books from Excel -> Maker proposal awaiting Owner review
+// Nhập sách hàng loạt từ Excel -> Tạo phiếu đề xuất kho chờ Chủ thư viện phê duyệt
 exports.importBooksBatch = async (req, res) => {
     const { books, fileName, reason } = req.body;
     const userId = req.user.id;

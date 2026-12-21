@@ -228,7 +228,7 @@ export function AppSidebar() {
   const renderItems = (items: MenuItem[]) => (
     <SidebarMenu>
       {items.map((item) => {
-        // Render item with sub-menu (accordion/nested children)
+        // Hiển thị mục menu có danh sách con xổ xuống
         if (item.children && item.children.length > 0) {
           const isParentActive = item.children.some((c) => isActive(c.url));
           const isExpanded = openSubMenus[item.title] ?? isParentActive;
@@ -274,7 +274,7 @@ export function AppSidebar() {
           );
         }
 
-        // Standard single menu item
+        // Mục menu đơn tiêu chuẩn
         return (
           <SidebarMenuItem key={item.url}>
             <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>

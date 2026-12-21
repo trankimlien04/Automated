@@ -494,7 +494,7 @@ exports.reviewBookRequest = async (req, res) => {
     let touchedBookIds = [];
 
     try {
-        // Lock the proposal row inside transaction to eliminate duplicate concurrent approvals (Rule 5)
+        // Khóa dòng phiếu đề xuất trong giao dịch để tránh duyệt trùng khi bấm đồng thời (Quy tắc 5)
         const [reqRows] = await connection.execute(
             'SELECT * FROM book_requests WHERE id = ? FOR UPDATE',
             [requestId]
@@ -507,7 +507,7 @@ exports.reviewBookRequest = async (req, res) => {
 
         const request = reqRows[0];
 
-        // Rule 1: Maker cannot self-approve even if holding privileges
+        // Quy tắc 1: Người lập phiếu (Maker) không được tự phê duyệt dù có quyền
         if (Number(request.requested_by) === Number(reviewerId)) {
             await connection.rollback();
             return res.status(403).json({
@@ -515,7 +515,7 @@ exports.reviewBookRequest = async (req, res) => {
             });
         }
 
-        // Rule 5: Prevent double review
+        // Quy tắc 5: Chặn duyệt lại phiếu đã xử lý
         if (request.status !== 'pending') {
             await connection.rollback();
             return res.status(409).json({
@@ -567,7 +567,7 @@ exports.reviewBookRequest = async (req, res) => {
             });
         }
 
-        // Approved branch -> record approval, execute inventory transaction atomically, mark completed
+        // Nhánh phê duyệt -> ghi nhận quyết định, thực thi biến động kho nguyên tử và đánh dấu hoàn tất
         await connection.execute(
             `INSERT INTO book_request_approvals (request_id, reviewer_id, decision, note)
              VALUES (?, ?, 'approved', ?)`,
@@ -616,7 +616,7 @@ exports.reviewBookRequest = async (req, res) => {
         await connection.commit();
         hybridEngine.invalidateAllCaches();
 
-        // Sync reservation queue non-blocking if physical stock increased
+        // Đồng bộ hàng đợi đặt trước (chạy ngầm) nếu số lượng bản sao vật lý tăng thêm
         if (touchedBookIds.length > 0) {
             try {
                 const { syncWaitingReservationsWithStock } = require('./reservationController');
@@ -626,7 +626,7 @@ exports.reviewBookRequest = async (req, res) => {
                     }
                 }
             } catch {
-                // Non-blocking sync
+                // Đồng bộ chạy ngầm không chặn phản hồi
             }
         }
 

@@ -23,7 +23,7 @@ exports.getAllCategories = async (req, res) => {
             const limitNum = Math.max(1, parseInt(limit) || 10);
             const offset = (pageNum - 1) * limitNum;
 
-            // Total count
+            // Tổng số bản ghi
             let countQuery = 'SELECT COUNT(*) as total FROM categories c';
             const countParams = [];
             if (search && search.trim() !== '') {

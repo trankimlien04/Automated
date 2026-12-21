@@ -153,13 +153,13 @@ export default function ProfilePage() {
   const [stats, setStats] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
 
-  // Edit Profile Form State
+  // Trạng thái biểu mẫu cập nhật hồ sơ cá nhân
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Change Password Form State
+  // Trạng thái biểu mẫu đổi mật khẩu
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -212,7 +212,7 @@ export default function ProfilePage() {
       });
       toast.success(response.data.message || "Cập nhật thông tin thành công!");
       
-      // Update local storage auth user
+      // Cập nhật thông tin tài khoản đang đăng nhập vào bộ nhớ trình duyệt
       if (profile && authUser) {
         const updatedAuth = { ...authUser, fullName: fullName };
         login(localStorage.getItem("token") || "", updatedAuth);

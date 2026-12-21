@@ -316,7 +316,7 @@ function rankBooksSmart(allBooks, rawQuery, limit = 8) {
         };
     }
 
-    // PASS 3: SEMANTIC INTENT & DESCRIPTION FALLBACK
+    // BƯỚC 3: TÌM KIẾM DỰ PHÒNG THEO Ý ĐỊNH NGỮ NGHĨA & MÔ TẢ
     const activeConcepts = SEMANTIC_CONCEPTS.filter((cluster) =>
         cluster.triggers.some((t) => normQuery.includes(t))
     );

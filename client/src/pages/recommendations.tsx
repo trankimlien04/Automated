@@ -171,14 +171,14 @@ export default function RecommendationsPage() {
 
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
 
-  // Phase 5: Mood & Context States
+  // Giai đoạn 5: Trạng thái chọn Tâm trạng & Ngữ cảnh đọc
   const [selectedMoods, setSelectedMoods] = useState<string[]>([]);
   const [selectedDuration, setSelectedDuration] = useState<string>("all");
   const [readingDNA, setReadingDNA] = useState<ReadingDNA | null>(null);
   const [showDNAModal, setShowDNAModal] = useState(false);
   const [isMoodContextExpanded, setIsMoodContextExpanded] = useState(false);
 
-  // Semantic Natural Language Search States
+  // Trạng thái tìm kiếm ngữ nghĩa bằng ngôn ngữ tự nhiên
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchQuery, setActiveSearchQuery] = useState("");
   const [searchInsights, setSearchInsights] = useState<SearchInsights | null>(null);
@@ -209,7 +209,7 @@ export default function RecommendationsPage() {
     { id: 'deep', label: 'Chuyên sâu', badge: '> 400 trang' },
   ];
 
-  // Preferences Dialog States
+  // Trạng thái hộp thoại cài đặt sở thích đọc sách
   const [prefDialogOpen, setPrefDialogOpen] = useState(false);
   const [allCategories, setAllCategories] = useState<{ id: number; name: string; book_count: number }[]>([]);
   const [allAuthors, setAllAuthors] = useState<{ id: number; name: string; book_count: number }[]>([]);
@@ -218,7 +218,7 @@ export default function RecommendationsPage() {
   const [preferredTopics, setPreferredTopics] = useState<string>("");
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
 
-  // Book Detail Dialog State
+  // Trạng thái hộp thoại xem chi tiết sách gợi ý
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedBookForDetail, setSelectedBookForDetail] = useState<Book | null>(null);
 

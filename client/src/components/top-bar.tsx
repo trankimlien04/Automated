@@ -18,7 +18,9 @@ import {
   ShieldAlert,
   FileCheck,
   CreditCard,
-  UserCheck
+  UserCheck,
+  Monitor,
+  Smartphone
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -120,12 +122,46 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<SearchResults>({});
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [desktopMode, setDesktopMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("athenaeum_desktop_mode") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [isSmallDevice, setIsSmallDevice] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return Math.min(window.screen.width, window.screen.height) < 1024 || window.innerWidth < 1024;
+  });
   const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (meta) {
+      meta.setAttribute(
+        "content",
+        desktopMode ? "width=1280" : "width=device-width, initial-scale=1.0"
+      );
+    }
+    try {
+      localStorage.setItem("athenaeum_desktop_mode", desktopMode ? "1" : "0");
+    } catch {
+      // Bỏ qua lỗi đọc/ghi bộ nhớ trình duyệt
+    }
+  }, [desktopMode]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setIsSmallDevice(Math.min(window.screen.width, window.screen.height) < 1024 || window.innerWidth < 1024);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const role = user?.role || "reader";
 
-  // Actor-specific placeholder text
+  // Chữ gợi ý ô tìm kiếm tùy theo vai trò người dùng
   const getSearchPlaceholder = () => {
     switch (role) {
       case "librarian":
@@ -140,7 +176,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
     }
   };
 
-  // Fetch unread notifications count
+  // Lấy số lượng thông báo chưa đọc
   const fetchUnreadCount = async () => {
     try {
       const res = await api.get("/notifications/unread-count");
@@ -148,7 +184,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
         setUnreadCount(res.data.unreadCount);
       }
     } catch {
-      // Ignore background error
+      // Bỏ qua lỗi chạy ngầm
     }
   };
 
@@ -158,7 +194,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
     return () => clearInterval(interval);
   }, []);
 
-  // Keyboard shortcut Ctrl+K / Cmd+K
+  // Phím tắt Ctrl+K / Cmd+K để mở nhanh ô tìm kiếm
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
@@ -173,7 +209,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Click outside to close dropdown
+  // Bấm ra ngoài để đóng danh sách gợi ý tìm kiếm
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
@@ -184,7 +220,7 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Debounced search query
+  // Trì hoãn gửi yêu cầu tìm kiếm khi người dùng đang gõ (Debounce)
   useEffect(() => {
     if (!query.trim()) {
       setResults({});
@@ -711,6 +747,24 @@ export function TopBar({ title, subtitle }: { title: string; subtitle?: string }
             </div>
           )}
         </div>
+
+        {/* Desktop / Mobile View Mode Toggle (only on phones & tablets) */}
+        {(isSmallDevice || desktopMode) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setDesktopMode((v) => !v)}
+            title={desktopMode ? "Quay lại giao diện di động gọn gàng" : "Chuyển sang giao diện máy tính (1280px)"}
+            className={`h-9 w-9 rounded-full transition-colors cursor-pointer ${
+              desktopMode
+                ? "bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30"
+                : "hover:bg-muted text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {desktopMode ? <Smartphone className="h-4 w-4" /> : <Monitor className="h-4 w-4" />}
+          </Button>
+        )}
 
         {/* Theme Toggle (Light / Dark Mode) */}
         <ThemeToggle />

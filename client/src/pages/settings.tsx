@@ -77,14 +77,14 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const { confirm, ConfirmDialogComponent } = useConfirm();
 
-  // Propose Modal State (For Admin)
+  // Trạng thái hộp thoại lập đề xuất thay đổi quy chế (Quản trị viên IT)
   const [proposeOpen, setProposeOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState("suspension_days_per_late_day");
   const [proposedVal, setProposedVal] = useState("");
   const [proposeReason, setProposeReason] = useState("");
   const [submittingPropose, setSubmittingPropose] = useState(false);
 
-  // Review Modal State (For Owner)
+  // Trạng thái hộp thoại xem xét & phê duyệt quy chế (Chủ thư viện)
   const [reviewOpen, setReviewOpen] = useState(false);
   const [activeRequest, setActiveRequest] = useState<ConfigRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<"approved" | "rejected">("approved");

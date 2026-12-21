@@ -87,7 +87,7 @@ exports.updateUserStatus = async (req, res) => {
                     [status, cardNumber, expiryDateStr, targetUserId]
                 );
 
-                // Notify reader in-app
+                // Gửi thông báo trong ứng dụng cho độc giả
                 const readerNotifTitle = wasLocked ? '🔓 Thẻ thư viện đã được mở khóa' : 'Thẻ thư viện đã được kích hoạt';
                 const readerNotifMsg = wasLocked
                     ? `Thẻ thư viện ${cardNumber} của bạn đã được mở khóa trở lại. Bạn có thể đăng nhập ngay để tiếp tục tra cứu, đặt trước và mượn sách.`
@@ -98,7 +98,7 @@ exports.updateUserStatus = async (req, res) => {
                     [targetUserId, readerNotifTitle, readerNotifMsg]
                 );
 
-                // Send email on BOTH initial approval AND card unlock
+                // Gửi Email cho cả 2 trường hợp: duyệt mở thẻ mới VÀ mở khóa thẻ
                 let emailResult = null;
                 if (targetUser.email) {
                     const emailCall = wasLocked
@@ -123,7 +123,7 @@ exports.updateUserStatus = async (req, res) => {
                     });
                 }
 
-                // Notify all staff
+                // Gửi thông báo cho toàn bộ nhân sự
                 await notifyAllStaff(
                     wasLocked ? 'Mở khóa thẻ thư viện độc giả' : 'Kích hoạt thẻ thư viện độc giả',
                     wasLocked
@@ -490,14 +490,14 @@ exports.createUser = async (req, res) => {
             return res.status(400).json({ message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
         }
 
-        // RBAC enforcement: Librarian can ONLY create Reader accounts at counter
+        // Phân quyền chặt chẽ: Thủ thư CHỈ được phép tạo tài khoản Độc giả tại quầy
         if (req.user && req.user.role === 'librarian' && role !== 'reader') {
             return res.status(403).json({
                 message: 'Thủ thư chỉ có quyền cấp tài khoản Độc giả tại quầy, không được tạo tài khoản nội bộ!'
             });
         }
 
-        // RBAC enforcement: Admin cannot create Owner or peer Admin accounts (only Owner can)
+        // Phân quyền chặt chẽ: Quản trị viên không được tạo tài khoản Chủ thư viện hoặc Quản trị viên khác (chỉ Chủ thư viện được làm)
         if (req.user && req.user.role === 'admin' && ['admin', 'owner'].includes(role)) {
             return res.status(403).json({
                 message: role === 'owner'

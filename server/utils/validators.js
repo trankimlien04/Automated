@@ -2,7 +2,7 @@
  * Validation utilities for Server
  */
 
-// Regex for standard RFC 5322-compatible email validation
+// Biểu thức chính quy kiểm tra định dạng Email hợp lệ
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 /**
@@ -33,7 +33,7 @@ function isValidPhone(phone) {
     const trimmed = phone.trim();
     if (containsLetters(trimmed)) return false;
 
-    // Normalize +84 to 0
+    // Chuẩn hóa đầu số +84 thành 0
     let normalized = trimmed;
     if (normalized.startsWith('+84')) {
         normalized = '0' + normalized.slice(3);
@@ -41,7 +41,7 @@ function isValidPhone(phone) {
         normalized = '0' + normalized.slice(2);
     }
 
-    // Must be exactly 10 digits, starting with 0
+    // Bắt buộc đúng 10 chữ số và bắt đầu bằng số 0
     return /^0[0-9]{9}$/.test(normalized);
 }
 

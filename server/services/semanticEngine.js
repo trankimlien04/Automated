@@ -248,7 +248,7 @@ class SemanticEngine {
             throw new Error('Danh sách sách rỗng, không thể xây dựng Semantic Engine');
         }
 
-        const bookVectors = new Map(); // bookId -> Map<dimension, weight>
+        const bookVectors = new Map(); // mã sách -> Map<chiều ngữ nghĩa, trọng số>
         const bookConcepts = new Map(); // bookId -> dominantConcepts[]
         const bookMetadata = new Map();
 

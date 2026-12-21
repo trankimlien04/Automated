@@ -241,13 +241,13 @@ export function SmartDemandForecastPanel() {
               <span>Tất cả đầu sách hiện đáp ứng đủ nhu cầu, không có hàng chờ quá tải.</span>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-2 md:grid md:grid-cols-2 md:overflow-visible md:pb-0">
               {bottlenecks.slice(0, 4).map((b) => {
                 const submittedReqCode = recentRequestMap[b.id];
                 return (
                   <div
                     key={b.id}
-                    className="rounded-xl border border-amber-500/25 bg-card p-3.5 space-y-2.5 hover:border-amber-500/40 transition-colors"
+                    className="w-[84vw] max-w-[360px] shrink-0 snap-start md:w-auto md:max-w-none md:shrink min-w-0 overflow-hidden rounded-xl border border-amber-500/25 bg-card p-3.5 space-y-2.5 hover:border-amber-500/40 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">

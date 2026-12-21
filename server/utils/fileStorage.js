@@ -87,7 +87,7 @@ async function saveBase64ToDisk(payload, subfolder = 'general', prefix = 'file')
         return null;
     }
 
-    // Non-data-URI: allow only safe local /uploads/ path (no traversal) or http(s) URL
+    // Nếu không phải Data URI: chỉ chấp nhận đường dẫn nội bộ /uploads/ an toàn hoặc link http(s)
     if (!trimmed.toLowerCase().startsWith('data:')) {
         if (trimmed.startsWith('/uploads/') && !trimmed.includes('..') && !trimmed.includes('\\')) {
             return trimmed;
@@ -151,7 +151,7 @@ async function deleteDiskFile(relativePath) {
         const cleanPath = relativePath.replace(/^\/uploads\//, '');
         const targetPath = path.resolve(BASE_UPLOAD_DIR, cleanPath);
 
-        // Security check: ensure target path is within BASE_UPLOAD_DIR (no directory traversal)
+        // Kiểm tra bảo mật: đảm bảo đường dẫn tệp nằm gọn trong thư mục uploads (chống truy cập trái phép thư mục cha)
         if (!targetPath.startsWith(path.resolve(BASE_UPLOAD_DIR))) {
             return false;
         }
@@ -161,7 +161,7 @@ async function deleteDiskFile(relativePath) {
             return true;
         }
     } catch (err) {
-        // Silently ignore deletion errors
+        // Bỏ qua lỗi nhẹ nếu tệp không tồn tại khi xóa
     }
     return false;
 }

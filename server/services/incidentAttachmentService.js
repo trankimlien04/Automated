@@ -264,7 +264,7 @@ class IncidentAttachmentService {
             }
             const att = attachments[0];
 
-            // Maker-Checker / Double-Review Guard
+            // Bảo vệ phê duyệt 2 cấp / Chống duyệt trùng
             if (att.uploaded_by === user.id && !['admin', 'owner'].includes(user.role)) {
                 const err = new Error('Nguyên tắc kiểm soát kép: Người tải lên không được tự phê duyệt bằng chứng của chính mình!');
                 err.statusCode = 403;

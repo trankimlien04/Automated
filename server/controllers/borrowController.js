@@ -153,17 +153,17 @@ const evaluateDropBoxEligibility = ({ copy, callerUser, ownActiveCopies = [] }) 
     };
 };
 
-// Helper to reliably find user by any representation of QR code / Card / ID / Email / Phone
+// Hàm hỗ trợ tìm độc giả theo mọi định dạng: mã QR / mã thẻ / ID / Email / số điện thoại
 const findUserByAnyCode = async (code) => {
     let raw = (code || '').toString().trim();
     if (!raw) return null;
 
-    // 0. If explicitly a book code, reject immediately
+    // 0. Nếu rõ ràng là mã sách thì từ chối ngay
     if (raw.startsWith('QR-BK-') || raw.startsWith('BK-') || raw.startsWith('BOOK-') || raw.startsWith('LIB-BK-') || raw.includes('-BK-')) {
         return null;
     }
 
-    // 1. If JSON format
+    // 1. Nếu chuỗi có định dạng JSON
     if (raw.startsWith('{') && raw.endsWith('}')) {
         try {
             const p = JSON.parse(raw);
@@ -171,12 +171,12 @@ const findUserByAnyCode = async (code) => {
         } catch (e) {}
     }
 
-    // Double check after JSON parsing
+    // Kiểm tra lại sau khi giải mã JSON
     if (raw.startsWith('QR-BK-') || raw.startsWith('BK-') || raw.startsWith('BOOK-') || raw.startsWith('LIB-BK-') || raw.includes('-BK-')) {
         return null;
     }
 
-    // 2. Direct search by card_number, email, phone
+    // 2. Tìm trực tiếp theo mã thẻ, email hoặc số điện thoại
     let [users] = await db.execute(
         'SELECT * FROM users WHERE card_number = ? OR email = ? OR phone = ?',
         [raw, raw, raw]
@@ -189,7 +189,7 @@ const findUserByAnyCode = async (code) => {
         if (users.length > 0) return { user: users[0], targetResId: null, rawCode: raw };
     }
 
-    // 4. Ticket format: TICKET-RES-123, TICKET-123, RESV-123, RES-123
+    // 4. Định dạng mã phiếu đặt trước: TICKET-RES-123, TICKET-123, RESV-123, RES-123
     const ticketMatch = raw.match(/^(?:TICKET-RES-|TICKET-|RESV-|RES-)(\d+)$/i);
     if (ticketMatch) {
         const resId = parseInt(ticketMatch[1], 10);
@@ -200,13 +200,13 @@ const findUserByAnyCode = async (code) => {
         }
     }
 
-    // 5. Card number with prefix (LIB-RD-000005, LIB-RD-5, RD-5, USER-5, UID-5)
+    // 5. Mã thẻ có tiền tố (LIB-RD-000005, LIB-RD-5, RD-5, USER-5, UID-5)
     const cardMatch = raw.match(/^(?:LIB-RD-|LIB-AD-|LIB-LB-|LIB-OW-|RD-|USER-|UID-)(\d+)$/i);
     if (cardMatch) {
         const uid = parseInt(cardMatch[1], 10);
         [users] = await db.execute('SELECT * FROM users WHERE id = ? OR card_number = ?', [uid, raw]);
         if (users.length > 0) {
-            // Auto backfill card_number if missing
+            // Tự động điền bổ sung mã thẻ nếu còn trống
             if (!users[0].card_number) {
                 await db.execute('UPDATE users SET card_number = ? WHERE id = ?', [raw, users[0].id]);
                 users[0].card_number = raw;
@@ -215,7 +215,7 @@ const findUserByAnyCode = async (code) => {
         }
     }
 
-    // 6. Draft borrow or Confirmed Borrow Slip format (DRAFT-BRW-..., DRAFT-..., PM-BRW-..., PASS-EXP-...)
+    // 6. Định dạng Phiếu mượn nháp hoặc Phiếu mượn chính thức (DRAFT-BRW-..., PM-BRW-...)
     if (raw.startsWith('DRAFT-BRW-') || raw.startsWith('DRAFT-') || raw.startsWith('PM-BRW-') || raw.startsWith('PASS-EXP-')) {
         const draftLookup = raw.replace(/^PM-BRW-/i, 'DRAFT-BRW-');
         const [drafts] = await db.execute('SELECT user_id, draft_code, id FROM borrow_drafts WHERE draft_code = ? OR draft_code = ?', [raw, draftLookup]);
@@ -233,15 +233,15 @@ const findUserByAnyCode = async (code) => {
     return null;
 };
 
-// Helper to validate complete library borrow policy (multi-cause non-monetary discipline - F-05-GAP1)
+// Hàm kiểm tra toàn bộ quy chế mượn sách (kỷ luật đa nguyên nhân không thu tiền phạt)
 const checkBorrowEligibility = async (userId, additionalCount = 1, connection = null) => {
     return CirculationQuotaService.checkBorrowEligibility(userId, additionalCount, connection);
 };
 
-// Cleanup all expired holds (drafts, requests, reservations)
+// Dọn dẹp toàn bộ suất giữ chỗ đã hết hạn (phiếu nháp, yêu cầu mượn, đặt trước)
 const cleanupAllExpiredHolds = async () => {
     try {
-        // 1. Cleanup expired borrow requests (24h hold)
+        // 1. Dọn yêu cầu mượn online đã quá hạn 24 giờ
         const [expiredReqs] = await db.execute(`
             SELECT brq.id, brq.user_id, brq.book_id, b.title as book_title
             FROM borrow_requests brq
@@ -262,7 +262,7 @@ const cleanupAllExpiredHolds = async () => {
             );
         }
 
-        // 2. Cleanup expired borrow drafts (24h hold)
+        // 2. Dọn phiếu mượn nháp đã quá hạn 24 giờ
         const [expiredDrafts] = await db.execute(`
             SELECT d.id, d.user_id, d.draft_code
             FROM borrow_drafts d
@@ -459,11 +459,11 @@ exports.borrowBook = async (req, res) => {
     }
 
     try {
-        // If single unified qrCode is provided
+        // Nếu truyền vào 1 mã QR tổng hợp duy nhất
         const singleCode = ticketCode || qrCode || readerCardNumber || bookQrCode;
         
         // -------------------------------------------------------------
-        // CASE 1: 1-SCAN ONLINE TICKET QR (Format: TICKET-RES-123 or TICKET-123)
+        // TRƯỜNG HỢP 1: QUÉT 1 CHẠM MÃ PHIẾU ĐẶT TRƯỚC ONLINE (TICKET-RES-123 hoặc TICKET-123)
         // -------------------------------------------------------------
         if (typeof singleCode === 'string' && (singleCode.startsWith('TICKET-RES-') || singleCode.startsWith('TICKET-'))) {
             if (!isOperationalStaff(callerRole)) {
@@ -513,7 +513,7 @@ exports.borrowBook = async (req, res) => {
                 return res.status(400).json({ message: eligibility.message });
             }
 
-            // Find an available copy for this book
+            // Tìm một bản sao đang sẵn sàng của đầu sách này
             const [availableCopies] = await db.execute(
                 'SELECT * FROM book_copies WHERE book_id = ? AND status = "available" LIMIT 1',
                 [resv.book_id]
@@ -539,13 +539,13 @@ exports.borrowBook = async (req, res) => {
                     return res.status(400).json({ message: quotaCheck.reason });
                 }
 
-                // Create borrow record
+                // Tạo bản ghi phiếu mượn
                 await connection.execute(
                     'INSERT INTO borrow_records (user_id, book_copy_id, due_date, status, processed_by) VALUES (?, ?, ?, "borrowing", ?)',
                     [resv.u_id, copy.id, toLocalDateString(dueDate), callerId]
                 );
 
-                // Update copy status
+                // Cập nhật trạng thái bản sao sách
                 await connection.execute(
                     'UPDATE book_copies SET status = "borrowed" WHERE id = ?',
                     [copy.id]
@@ -553,7 +553,7 @@ exports.borrowBook = async (req, res) => {
 
                 // Không trừ lại books.available_copies cho phiếu đặt trước (đã trừ tạm giữ khi chuyển lượt notified)
 
-                // Update reservation to completed
+                // Cập nhật đơn đặt trước sang trạng thái đã hoàn tất
                 await connection.execute(
                     'UPDATE reservations SET status = "completed" WHERE id = ?',
                     [resv.id]
@@ -575,13 +575,13 @@ exports.borrowBook = async (req, res) => {
                     [resv.u_id, resv.book_id]
                 );
 
-                // Log activity
+                // Ghi nhật ký hoạt động
                 await connection.execute(
                     'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
                     [callerId, 'BORROW', 'borrow_records', copy.id, `Xử lý phiếu QR Online #${resv.id}: Độc giả ${resv.full_name} nhận sách ${resv.title}`]
                 );
 
-                // Notify reader
+                // Gửi thông báo cho độc giả
                 await connection.execute(
                     'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
                     [
@@ -591,7 +591,7 @@ exports.borrowBook = async (req, res) => {
                     ]
                 );
 
-                // Notify all staff (Librarian, Admin, Owner)
+                // Gửi thông báo cho toàn bộ nhân sự (Thủ thư, Quản trị viên, Chủ thư viện)
                 await notifyAllStaff(
                     'Độc giả nhận sách qua mã QR',
                     `Độc giả ${resv.full_name} (${resv.card_number || 'ID: #' + resv.u_id}) vừa nhận cuốn "${resv.title}" (Mã bản sao: ${copy.qr_code}). Hạn trả: ${dueDate.toLocaleDateString('vi-VN')}.`,
@@ -618,7 +618,7 @@ exports.borrowBook = async (req, res) => {
         }
 
         // -------------------------------------------------------------
-        // CASE 2: SELF-SERVICE CHECK-OUT (Reader scans book copy QR himself)
+        // TRƯỜNG HỢP 2: ĐỘC GIẢ TỰ QUÉT MÃ QR BẢN SAO SÁCH
         // -------------------------------------------------------------
         if (callerRole === 'reader') {
             const targetQr = bookQrCode || singleCode;
@@ -634,7 +634,7 @@ exports.borrowBook = async (req, res) => {
             const user = eligibility.user;
             const maxBorrowDays = eligibility.maxBorrowDays;
 
-            // Find book copy with active borrow check
+            // Tìm bản sao sách kèm kiểm tra xem có đang được mượn không
             const [copies] = await db.execute(`
                 SELECT bc.*, b.title, b.id as book_real_id, b.available_copies,
                        br.id as active_borrow_id, br.user_id as borrower_user_id, br.due_date,
@@ -776,7 +776,7 @@ exports.borrowBook = async (req, res) => {
                     [user.id, 'BORROW', 'borrow_records', copy.id, `Độc giả tự quét mượn sách: ${copy.title}`]
                 );
 
-                // Notify reader
+                // Gửi thông báo cho độc giả
                 await connection.execute(
                     'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
                     [
@@ -786,7 +786,7 @@ exports.borrowBook = async (req, res) => {
                     ]
                 );
 
-                // Notify all staff
+                // Gửi thông báo cho toàn bộ nhân sự
                 await notifyAllStaff(
                     'Độc giả tự mượn sách qua QR',
                     `Độc giả ${user.full_name} (${user.card_number || 'ID: #' + user.id}) vừa tự quét mượn cuốn "${copy.title}" (Mã: ${copy.qr_code}). Hạn trả: ${dueDate.toLocaleDateString('vi-VN')}.`,
@@ -821,13 +821,13 @@ exports.borrowBook = async (req, res) => {
         }
 
         // -------------------------------------------------------------
-        // CASE 3: TRADITIONAL DESK CHECK-OUT (Librarian/Admin scans Reader Card + Book QR)
+        // TRƯỜNG HỢP 3: CHO MƯỢN TẠI QUẦY (Thủ thư quét Thẻ độc giả + Mã QR sách)
         // -------------------------------------------------------------
         if (!readerCardNumber || !bookQrCode) {
             return res.status(400).json({ message: 'Vui lòng cung cấp mã thẻ độc giả và mã QR sách' });
         }
 
-        // 1. Check user by card_number, ID, email, or prefix
+        // 1. Tìm độc giả theo mã thẻ, ID, email hoặc tiền tố
         const foundData = await findUserByAnyCode(readerCardNumber);
         if (!foundData || !foundData.user) {
             return res.status(404).json({ message: `Không tìm thấy thẻ độc giả với mã [${readerCardNumber}]` });
@@ -841,7 +841,7 @@ exports.borrowBook = async (req, res) => {
         }
         const maxBorrowDays = eligibility.maxBorrowDays;
 
-        // 3. Find book copy by QR code with active borrow check
+        // 3. Tìm bản sao sách theo mã QR kèm kiểm tra trạng thái đang mượn
         const [copies] = await db.execute(`
             SELECT bc.*, b.title, b.id as book_real_id, b.available_copies, COALESCE(b.status, 'active') as book_status,
                    br.id as active_borrow_id, br.user_id as borrower_user_id, br.due_date,
@@ -924,11 +924,11 @@ exports.borrowBook = async (req, res) => {
             }
         }
 
-        // 4. Calculate due date
+        // 4. Tính ngày hạn trả sách
         const dueDate = new Date();
         dueDate.setDate(dueDate.getDate() + maxBorrowDays);
 
-        // Start transaction
+        // Bắt đầu giao dịch cơ sở dữ liệu (Transaction)
         const connection = await db.getConnection();
         await connection.beginTransaction();
 
@@ -941,13 +941,13 @@ exports.borrowBook = async (req, res) => {
                 return res.status(400).json({ message: quotaCheck.reason });
             }
 
-            // Create borrow record
+            // Tạo bản ghi phiếu mượn
             await connection.execute(
                 'INSERT INTO borrow_records (user_id, book_copy_id, due_date, status, processed_by) VALUES (?, ?, ?, "borrowing", ?)',
                 [user.id, copy.id, toLocalDateString(dueDate), callerId]
             );
 
-            // Update book copy status
+            // Cập nhật trạng thái bản sao sách
             await connection.execute(
                 'UPDATE book_copies SET status = "borrowed" WHERE id = ?',
                 [copy.id]
@@ -986,13 +986,13 @@ exports.borrowBook = async (req, res) => {
                 [user.id, copy.book_real_id]
             );
 
-            // Save log
+            // Lưu nhật ký hoạt động
             await connection.execute(
                 'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
                 [callerId, 'BORROW', 'borrow_records', copy.id, `Mượn sách: ${copy.title} cho độc giả: ${user.full_name}`]
             );
 
-            // Notify reader
+            // Gửi thông báo cho độc giả
             await connection.execute(
                 'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
                 [
@@ -1002,7 +1002,7 @@ exports.borrowBook = async (req, res) => {
                 ]
             );
 
-            // Notify all staff
+            // Gửi thông báo cho toàn bộ nhân sự
             await notifyAllStaff(
                 'Độc giả mượn sách tại quầy',
                 `Độc giả ${user.full_name} (${user.card_number || 'ID: #' + user.id}) vừa mượn cuốn "${copy.title}" (Mã bản sao: ${copy.qr_code}). Hạn trả: ${dueDate.toLocaleDateString('vi-VN')}.`,
@@ -1076,7 +1076,7 @@ async function ensureReturnSlipsSchema() {
             await db.execute("ALTER TABLE borrow_records ADD COLUMN return_condition_note TEXT NULL");
         }
 
-        // Backfill legacy returned borrow_records that have no return_slip_id yet
+        // Bổ sung phiếu trả cho các bản ghi đã trả cũ chưa có return_slip_id
         const [legacyRows] = await db.execute(`
             SELECT br.id, br.user_id, br.borrow_date, br.due_date, br.return_date, br.status,
                    br.is_drop_box, br.drop_box_at, br.drop_box_status, br.drop_box_audit_note,
@@ -1409,7 +1409,7 @@ async function processSingleReturnRecord(connection, {
         : 'Thủ thư ghi nhận sách hư hỏng khi tiếp nhận trả tại quầy';
     const finalConditionNote = isIncidentReturn ? (trimmedConditionNote || defaultIncidentNote) : (trimmedConditionNote || null);
 
-    // Update borrow record (counter return channel with explicit actual return_date & condition)
+    // Cập nhật bản ghi mượn (trả tại quầy kèm ngày trả thực tế và tình trạng sách)
     await connection.execute(
         'UPDATE borrow_records SET return_date = NOW(), status = "returned", is_drop_box = 0, return_condition = ?, return_condition_note = ? WHERE id = ?',
         [normalizedCondition, finalConditionNote, record.id]
@@ -1639,7 +1639,7 @@ exports.returnBook = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng cung cấp mã QR sách để trả' });
         }
 
-        // Check if caller passed a reader card code instead of book QR
+        // Kiểm tra xem người dùng có quét nhầm mã thẻ độc giả thay vì mã QR sách không
         const foundReader = await findUserByAnyCode(targetQr);
         if (foundReader && foundReader.user && !targetQr.startsWith('QR-BK-') && !targetQr.startsWith('BK-') && !targetQr.startsWith('BOOK-')) {
             const [userBorrows] = await db.execute(`
@@ -1664,7 +1664,7 @@ exports.returnBook = async (req, res) => {
             }
         }
 
-        // 1. Find book copy
+        // 1. Tìm bản sao sách
         const [copies] = await db.execute(
             'SELECT bc.*, b.title, b.cover_image, b.id as book_real_id, COALESCE(b.location, "Phòng 01 - Kệ 01 - Ngăn 01") as book_location FROM book_copies bc JOIN books b ON bc.book_id = b.id WHERE bc.qr_code = ?',
             [targetQr]
@@ -1678,7 +1678,7 @@ exports.returnBook = async (req, res) => {
             return res.status(400).json({ message: 'Bản sao sách này hiện không ở trạng thái đang được mượn' });
         }
 
-        // 2. Find active borrow record
+        // 2. Tìm phiếu mượn đang hoạt động
         let recordQuery = 'SELECT br.*, u.full_name, u.email, u.card_number, u.id as u_id FROM borrow_records br JOIN users u ON br.user_id = u.id WHERE br.book_copy_id = ? AND br.status = "borrowing"';
         const queryParams = [copy.id];
         if (borrowRecordId) {
@@ -2119,7 +2119,7 @@ exports.getBorrowRecords = async (req, res) => {
         await ensureDropBoxProofColumn();
         await ensureExitPassesForAllBorrowRecords();
         await ensureReturnSlipsSchema();
-        // Sync overdue fines in real-time before fetching records
+        // Đồng bộ trạng thái quá hạn theo thời gian thực trước khi lấy danh sách
         await syncOverdueFines(role === 'reader' ? id : null);
 
         let query = `
@@ -2160,14 +2160,14 @@ exports.getBorrowRecords = async (req, res) => {
 
         const [rawRecords] = await db.execute(query, params);
 
-        // Deduplicate by br.id (in case multiple fines rows exist for the same borrow_record)
+        // Lọc trùng theo br.id (phòng trường hợp 1 phiếu mượn có nhiều dòng vi phạm)
         const recordMap = new Map();
         for (const row of rawRecords) {
             if (!recordMap.has(row.id)) {
                 recordMap.set(row.id, row);
             } else {
                 const existing = recordMap.get(row.id);
-                // Prefer unresolved damaged/lost remediation or paid fine status
+                // Ưu tiên hiển thị hồ sơ hư hỏng/mất đang chờ khắc phục hoặc đã giải quyết
                 if (
                     (row.remediation_status === 'pending_remediation' && existing.remediation_status !== 'pending_remediation') ||
                     (row.fine_status === 'paid' && existing.fine_status !== 'paid' && existing.remediation_status !== 'pending_remediation')
@@ -2178,7 +2178,7 @@ exports.getBorrowRecords = async (req, res) => {
         }
         const records = Array.from(recordMap.values());
 
-        // Fetch exit_passes to link each borrow_record with its Official Borrow Slip (PM-BRW-...)
+        // Lấy danh sách phiếu mượn chính thức (PM-BRW-...) để gắn vào từng bản ghi mượn
         let passQuery = 'SELECT ep.id, ep.user_id, ep.pass_code, ep.items_summary, ep.created_at, ep.status, ep.verified_at FROM exit_passes ep';
         const passParams = [];
         if (role === 'reader') {
@@ -2359,7 +2359,7 @@ exports.renewBook = async (req, res) => {
             });
         }
 
-        // Add 7 days to current due date
+        // Cộng thêm 7 ngày vào hạn trả hiện tại
         const newDueDate = new Date(dueDate);
         newDueDate.setHours(12, 0, 0, 0);
         newDueDate.setDate(newDueDate.getDate() + 7);
@@ -2380,7 +2380,7 @@ exports.renewBook = async (req, res) => {
             [record.user_id, `%${record.title}%`, `%${record.title}%`]
         ).catch(() => {});
 
-        // Notify reader
+        // Gửi thông báo cho độc giả
         await db.execute(
             'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
             [
@@ -2390,7 +2390,7 @@ exports.renewBook = async (req, res) => {
             ]
         );
 
-        // Notify all staff
+        // Gửi thông báo cho toàn bộ nhân sự
         await notifyAllStaff(
             'Độc giả gia hạn mượn sách',
             `Độc giả ${record.full_name} (${record.card_number || 'ID: #' + record.user_id}) vừa gia hạn mượn cuốn "${record.title}" thêm 7 ngày (Hạn mới: ${newDueDate.toLocaleDateString('vi-VN')}).`,
@@ -2417,7 +2417,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng cung cấp mã thẻ hoặc mã QR để tra cứu' });
         }
 
-        // 1. If rawCode is a book code format, reject immediately with a clear error
+        // 1. Nếu mã nhập vào là mã sách thì báo lỗi rõ ràng ngay lập tức
         if (rawCode.startsWith('QR-BK-') || rawCode.startsWith('BK-') || rawCode.startsWith('BOOK-') || rawCode.startsWith('LIB-BK-') || rawCode.includes('-BK-')) {
             const [copies] = await db.execute(`
                 SELECT bc.*, b.title
@@ -2432,7 +2432,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             });
         }
 
-        // 2. Check if user can be found via any format
+        // 2. Tìm độc giả theo mọi định dạng mã
         const found = await findUserByAnyCode(rawCode);
         let user = found?.user || null;
         let targetReservationId = found?.targetResId || null;
@@ -2441,7 +2441,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             return res.status(404).json({ message: `Không tìm thấy thông tin độc giả với mã [${rawCode}]. Vui lòng kiểm tra lại!` });
         }
 
-        // Sync overdue ledger & evaluate complete discipline status (OVERDUE / SUSPENDED / PENDING_REMEDIATION / ELIGIBLE)
+        // Đồng bộ sổ quá hạn & đánh giá toàn diện quyền mượn (Quá hạn / Tạm ngưng / Chờ khắc phục / Đủ điều kiện)
         await syncOverdueFines(user.id);
         const circulationStatus = await getReaderCirculationStatus(user.id);
         const maxBooks = circulationStatus?.configs?.maxBooksPerUser || 5;
@@ -2508,12 +2508,12 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             ORDER BY r.reservation_date DESC
         `, [user.id, user.id]);
 
-        // Combined for backwards compatibility
+        // Gộp lại để tương thích ngược với dữ liệu cũ
         const pendingRequests = [...borrowRequests, ...readyReservations];
 
         await ensureExitPassesForAllBorrowRecords();
 
-        // Get active borrows with discipline status
+        // Lấy danh sách sách đang mượn kèm trạng thái kỷ luật
         const [rawActiveBorrows] = await db.execute(`
             SELECT br.id, br.borrow_date, br.due_date, br.renewal_count, b.title as book_title, b.cover_image, b.id as book_id,
                    COALESCE(b.location, 'Phòng 01 - Kệ 01 - Ngăn 01') as location,
@@ -2538,7 +2538,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
         }
         const activeBorrows = Array.from(activeBorrowMap.values());
 
-        // Fetch Official Borrow Slips (PM-BRW-...) for this reader so each active loan carries its slip code
+        // Lấy các Phiếu mượn chính thức (PM-BRW-...) để gắn mã phiếu vào từng sách đang mượn
         const [exitPassRows] = await db.execute(`
             SELECT ep.*, u.full_name as reader_name, u.card_number, u.phone as reader_phone, u.status as reader_status,
                    TIMESTAMPDIFF(MINUTE, NOW(), ep.expires_at) as minutes_left
@@ -2550,7 +2550,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
         `, [user.id]);
         const parsedReaderPasses = parsePassesWithItems(exitPassRows);
 
-        // Calculate overdue days for active loans (no monetary fine) & attach original borrow slip code
+        // Tính số ngày quá hạn của sách đang mượn (không thu tiền phạt) & gắn mã phiếu mượn gốc
         const enrichedActiveBorrows = activeBorrows.map(loan => {
             const { overdueDays } = calculateOverdue(loan.due_date);
             const passCode = resolveBorrowSlipCodeForRecord(parsedReaderPasses, {
@@ -2573,7 +2573,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             };
         });
 
-        // Get active violations (overdue or pending damaged/lost remediation) for this user
+        // Lấy các vi phạm hiện hành (quá hạn hoặc hư hỏng/mất chờ khắc phục) của độc giả
         const [unpaidFines] = await db.execute(`
             SELECT f.id, 0 as amount, f.reason, f.status,
                    IFNULL(f.violation_type, 'overdue') as violation_type,
@@ -2591,7 +2591,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
 
         const totalUnpaidFines = 0;
 
-        // Monthly borrow count (in current month)
+        // Đếm số lượt mượn trong tháng hiện tại
         const [monthlyBorrows] = await db.execute(`
             SELECT COUNT(*) as count 
             FROM borrow_records 
@@ -2599,10 +2599,10 @@ exports.getReaderCheckoutInfo = async (req, res) => {
         `, [user.id]);
         const monthlyBorrowCount = parseInt(monthlyBorrows[0]?.count || 0);
 
-        // Overdue count
+        // Đếm số sách quá hạn
         const overdueLoansCount = enrichedActiveBorrows.filter(b => b.overdue_days > 0).length;
 
-        // Policy borrow capability (OVERDUE, SUSPENDED, PENDING_REMEDIATION, ACCOUNT_LOCKED + maxBooks)
+        // Đánh giá khả năng mượn theo quy chế (quá hạn, tạm ngưng, chờ khắc phục, khóa thẻ + hạn mức sách)
         let canBorrow = true;
         let borrowBlockReason = null;
 
@@ -2614,7 +2614,7 @@ exports.getReaderCheckoutInfo = async (req, res) => {
             borrowBlockReason = `Độc giả đang giữ ${activeBorrows.length}/${maxBooks} cuốn chưa trả (đã đạt giới hạn tối đa ${maxBooks} cuốn/độc giả). Cần trả bớt sách để mượn tiếp!`;
         }
 
-        // Active draft borrow transaction if any
+        // Phiếu mượn nháp đang hoạt động (nếu có)
         const [draftRows] = await db.execute(`
             SELECT d.*, 
                    TIMESTAMPDIFF(HOUR, NOW(), d.expires_at) as time_left_hours,
@@ -3059,7 +3059,7 @@ exports.checkBookCopy = async (req, res) => {
             same_book_qr_code: dropBoxEligibility.same_book_qr_code,
         };
 
-        // Redact borrower & holder PII when caller is a reader
+        // Ẩn thông tin cá nhân của người đang mượn/giữ chỗ khi người gọi là độc giả
         const canViewPii = ['admin', 'librarian', 'owner'].includes(req.user.role);
         if (copy.active_borrow_id && copy.borrower_user_id && (canViewPii || isOwnLoan)) {
             copy.borrow_record_id = copy.active_borrow_id;
@@ -3457,7 +3457,7 @@ exports.createBorrowDraft = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng chọn ít nhất một cuốn sách vào phiếu mượn online' });
         }
 
-        // Deduplicate book IDs
+        // Lọc trùng danh sách mã đầu sách
         const uniqueBookIds = Array.from(new Set(bookIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)));
         if (uniqueBookIds.length === 0) {
             return res.status(400).json({ message: 'Danh sách sách không hợp lệ' });
@@ -3537,7 +3537,7 @@ exports.createBorrowDraft = async (req, res) => {
         await connection.beginTransaction();
         try {
             if (!isExistingDraft) {
-                // Insert new draft
+                // Tạo mới phiếu mượn nháp
                 const [draftResult] = await connection.execute(
                     `INSERT INTO borrow_drafts (draft_code, user_id, status, notes, expires_at)
                      VALUES (?, ?, 'pending', ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))`,
@@ -3589,7 +3589,7 @@ exports.createBorrowDraft = async (req, res) => {
             await connection.commit();
             await autoLockCopiesForPendingDrafts(draftId);
 
-            // Fetch newly created/updated draft with full details
+            // Lấy đầy đủ thông tin phiếu mượn nháp vừa tạo/cập nhật
             const [draftRows] = await db.execute(`
                 SELECT d.*, 
                        TIMESTAMPDIFF(HOUR, NOW(), d.expires_at) as time_left_hours,
@@ -3712,7 +3712,7 @@ exports.getPendingDraftsList = async (req, res) => {
             ORDER BY d.created_at DESC
         `);
 
-        // Attach items preview for each draft
+        // Đính kèm danh sách sách xem trước cho từng phiếu nháp
         for (const draft of drafts) {
             const [rawItems] = await db.execute(`
                 SELECT di.id as item_id, di.book_id, di.book_copy_id, di.status as item_status,
@@ -3765,7 +3765,7 @@ exports.getBorrowDraftByCode = async (req, res) => {
             return res.status(403).json({ message: 'Bạn không có quyền xem phiếu mượn của độc giả khác' });
         }
 
-        // Fetch items with copy verification details
+        // Lấy danh sách sách kèm chi tiết đã quét xác thực tem bản sao
         const [rawItems] = await db.execute(`
             SELECT di.id as item_id, di.book_id, di.book_copy_id, di.status as item_status,
                    b.title as book_title, b.isbn, b.cover_image, b.available_copies,
@@ -3781,7 +3781,7 @@ exports.getBorrowDraftByCode = async (req, res) => {
         const verifiedCount = items.filter(it => it.book_copy_id != null).length;
         const allVerified = items.length > 0 && verifiedCount === items.length;
 
-        // Check reader eligibility with items.length
+        // Kiểm tra điều kiện & hạn mức mượn của độc giả theo số cuốn
         const eligibility = await checkBorrowEligibility(draft.user_id, items.length);
 
         res.status(200).json({
@@ -3851,7 +3851,7 @@ exports.verifyDraftItemCopy = async (req, res) => {
 
         const draft = drafts[0];
 
-        // Check ownership / staff permission (block Owner mutations)
+        // Kiểm tra quyền chính chủ / thủ thư (chặn Chủ thư viện thao tác trực tiếp)
         if (!assertCanMutateForReader(req.user, draft.user_id, res, 'chỉnh sửa phiếu mượn này')) {
             return;
         }
@@ -4173,7 +4173,7 @@ exports.removeDraftItem = async (req, res) => {
             await syncWaitingReservationsWithStock();
         }
 
-        // If no items left in draft, cancel draft
+        // Nếu phiếu nháp không còn cuốn sách nào thì tự hủy phiếu
         const [remaining] = await db.execute('SELECT COUNT(*) as count FROM borrow_draft_items WHERE draft_id = ?', [items[0].draft_id]);
         if ((remaining[0]?.count || 0) === 0) {
             await db.execute("UPDATE borrow_drafts SET status = 'cancelled' WHERE id = ?", [items[0].draft_id]);
@@ -4224,7 +4224,7 @@ exports.unverifyDraftItem = async (req, res) => {
 // BƯỚC 3: THỦ THƯ DUYỆT 1 LẦN DUY NHẤT: Xuất kho toàn bộ sách trong phiếu mượn nháp
 exports.approveBorrowDraft = async (req, res) => {
     const { code } = req.params;
-    const { copyOverrides } = req.body || {}; // Optional map: { [bookId: number]: string (copyQr) }
+    const { copyOverrides } = req.body || {}; // Tùy chọn ánh xạ: { [mã đầu sách]: mã QR bản sao }
     const processedBy = req.user.id;
 
     try {
@@ -4293,7 +4293,7 @@ exports.approveBorrowDraft = async (req, res) => {
             for (const item of items) {
                 let chosenCopy = null;
 
-                // Priority 1: If librarian explicitly provided a verified physical copy QR for this book
+                // Ưu tiên 1: Dùng đúng bản sao vật lý mà thủ thư vừa quét mã QR xác nhận
                 if (copyOverrides && copyOverrides[item.book_id]) {
                     const providedQr = copyOverrides[item.book_id].trim();
                     const [specificCopies] = await connection.execute(
@@ -4310,7 +4310,7 @@ exports.approveBorrowDraft = async (req, res) => {
                     }
                 }
 
-                // Priority 2: Use the physical copy that the reader already self-verified at the shelf!
+                // Ưu tiên 2: Dùng bản sao mà độc giả đã tự quét tem tại kệ trước đó
                 if (!chosenCopy && item.book_copy_id) {
                     const [preVerifiedCopies] = await connection.execute(
                         'SELECT * FROM book_copies WHERE id = ? AND book_id = ? AND status = "available" LIMIT 1 FOR UPDATE',
@@ -4321,7 +4321,7 @@ exports.approveBorrowDraft = async (req, res) => {
                     }
                 }
 
-                // Priority 3: Fallback - auto-pick first available copy
+                // Ưu tiên 3 (Dự phòng): Tự động chọn bản sao đầu tiên đang sẵn sàng trên kệ
                 if (!chosenCopy) {
                     const [availCopies] = await connection.execute(
                         'SELECT * FROM book_copies WHERE book_id = ? AND status = "available" LIMIT 1 FOR UPDATE',
@@ -4336,14 +4336,14 @@ exports.approveBorrowDraft = async (req, res) => {
                     chosenCopy = availCopies[0];
                 }
 
-                // Create borrow record
+                // Tạo bản ghi phiếu mượn
                 const [recordRes] = await connection.execute(
                     `INSERT INTO borrow_records (user_id, book_copy_id, due_date, status, processed_by, note)
                      VALUES (?, ?, ?, 'borrowing', ?, ?)`,
                     [draft.user_id, chosenCopy.id, dueDateStr, processedBy, `Mượn theo phiếu ${draft.draft_code}`]
                 );
 
-                // Update copy status
+                // Cập nhật trạng thái bản sao sách
                 await connection.execute(
                     `UPDATE book_copies SET status = 'borrowed' WHERE id = ?`,
                     [chosenCopy.id]
@@ -4367,7 +4367,7 @@ exports.approveBorrowDraft = async (req, res) => {
                     [draft.user_id, item.book_id]
                 );
 
-                // Update draft item
+                // Cập nhật trạng thái từng cuốn trong phiếu nháp
                 await connection.execute(
                     `UPDATE borrow_draft_items SET status = 'borrowed', book_copy_id = ? WHERE id = ?`,
                     [chosenCopy.id, item.id]
@@ -4390,20 +4390,20 @@ exports.approveBorrowDraft = async (req, res) => {
                 .replace(/^DRAFT-BRW-/i, 'PM-BRW-')
                 .replace(/^DRAFT-/i, 'PM-BRW-');
 
-            // Update draft status
+            // Cập nhật trạng thái phiếu mượn nháp
             await connection.execute(
                 `UPDATE borrow_drafts SET status = 'approved', approved_by = ?, approved_at = NOW() WHERE id = ?`,
                 [processedBy, draft.id]
             );
 
-            // Log activity
+            // Ghi nhật ký hoạt động
             await connection.execute(
                 `INSERT INTO activity_logs (user_id, action, target_type, target_id, details)
                  VALUES (?, 'APPROVE_DRAFT_BORROW', 'borrow_drafts', ?, ?)`,
                 [processedBy, draft.id, `Xác nhận chuyển Phiếu mượn nháp ${draft.draft_code} sang Phiếu mượn chính thức ${officialSlipCode} (${items.length} cuốn sách) cho độc giả ${draft.reader_name} (${draft.card_number})`]
             );
 
-            // Notify reader
+            // Gửi thông báo cho độc giả
             await connection.execute(
                 `INSERT INTO notifications (user_id, title, message, type)
                  VALUES (?, ?, ?, 'info')`,
@@ -4414,7 +4414,7 @@ exports.approveBorrowDraft = async (req, res) => {
                 ]
             );
 
-            // Notify staff
+            // Gửi thông báo cho nhân sự
             await notifyAllStaff(
                 'Đã xác nhận Phiếu mượn tại quầy',
                 `Thủ thư ${librarianName} vừa xác nhận chuyển Phiếu mượn nháp ${draft.draft_code} thành Phiếu mượn chính thức ${officialSlipCode} (${items.length} cuốn sách) cho độc giả ${draft.reader_name} (${draft.card_number}).`,
@@ -4656,25 +4656,25 @@ exports.batchReturnBooks = async (req, res) => {
                 const { overdueDays } = calculateOverdue(record.due_date);
                 affectedReaderIds.add(record.reader_id);
 
-                // Update borrow record
+                // Cập nhật bản ghi mượn trả
                 await connection.execute(
                     'UPDATE borrow_records SET return_date = NOW(), status = "returned" WHERE id = ?',
                     [record.id]
                 );
 
-                // Update copy status
+                // Cập nhật trạng thái bản sao sách
                 await connection.execute(
                     'UPDATE book_copies SET status = "available" WHERE id = ?',
                     [record.book_copy_id]
                 );
 
-                // Increment book available count
+                // Tăng số lượng bản sao sẵn sàng của đầu sách lên 1
                 await connection.execute(
                     'UPDATE books SET available_copies = LEAST(total_copies, available_copies + 1) WHERE id = ?',
                     [record.book_id]
                 );
 
-                // Handle non-monetary discipline ledger & temporary suspension
+                // Xử lý sổ kỷ luật không thu tiền phạt & tạm ngưng quyền mượn nếu trả trễ
                 if (overdueDays > 0) {
                     overdueReturnedCount += 1;
                     let prevSuspendedUntil = null;
@@ -4778,7 +4778,7 @@ exports.batchReturnBooks = async (req, res) => {
                 }).catch(() => {});
             }
 
-            // Notify reader accurately
+            // Gửi thông báo kết quả chính xác cho độc giả
             const extraNotice = primaryStatusAfter && !primaryStatusAfter.eligibleToBorrow
                 ? ` Lưu ý quyền mượn hiện tại: ${primaryStatusAfter.blockReason}.`
                 : ' Không còn hạn chế lưu thông, bạn có thể tiếp tục mượn sách mới.';
@@ -5009,7 +5009,7 @@ exports.dropBoxReturn = async (req, res) => {
             });
         }
 
-        // Parse multiple or single proof images
+        // Xử lý danh sách một hoặc nhiều ảnh chụp minh chứng
         let rawProofList = [];
         if (Array.isArray(proofImages) && proofImages.length > 0) {
             rawProofList = proofImages;

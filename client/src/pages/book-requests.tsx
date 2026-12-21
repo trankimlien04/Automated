@@ -138,7 +138,7 @@ export default function BookRequestsPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
 
-  // Inspect / Review / Cancel modal state
+  // Trạng thái hộp thoại xem chi tiết / duyệt / hủy phiếu đề xuất
   const [selectedRequest, setSelectedRequest] = useState<BookRequestItem | null>(null);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [reviewAction, setReviewAction] = useState<"approved" | "rejected" | null>(null);
