@@ -47,7 +47,7 @@ export default function AccountsPage() {
   const { user } = useAuth();
   const { confirm, ConfirmDialogComponent } = useConfirm();
 
-  // Create account states
+  // Các trạng thái biểu mẫu tạo tài khoản mới
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
@@ -142,7 +142,7 @@ export default function AccountsPage() {
           toast.success(res.data?.message || `Tạo tài khoản ${roleMap[newRole]} thành công!`);
           setIsDialogOpen(false);
 
-          // Reset form fields
+          // Đặt lại các trường nhập liệu về mặc định
           setNewName("");
           setNewEmail("");
           setNewPassword("");

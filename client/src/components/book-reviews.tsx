@@ -41,7 +41,7 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
   const [totalReviews, setTotalReviews] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
-  // Form states
+  // Các trạng thái biểu mẫu (Form)
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [comment, setComment] = useState("");
@@ -63,7 +63,7 @@ export default function BookReviews({ bookId, bookTitle, onRatingUpdated }: Book
         setTotalReviews(total);
         setCanReview(Boolean(res.data.can_review));
 
-        // Check if current user already reviewed
+        // Kiểm tra xem người dùng hiện tại đã đánh giá cuốn sách này chưa
         if (user) {
           const myRev = reviewList.find(r => r.user_id === user.id);
           if (myRev) {

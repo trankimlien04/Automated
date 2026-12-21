@@ -25,7 +25,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LibraryMiniMapModal } from "@/components/library-mini-map-modal";
 import { BookDropAuditModal } from "@/components/book-drop-audit-modal";
 
-// Sound synthesis via Web Audio API for snappy tactile feedback
+// Tạo âm thanh phản hồi (bíp) qua Web Audio API khi quét mã tại quầy
 const playTone = (type: "beep" | "success" | "error") => {
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -53,7 +53,7 @@ const playTone = (type: "beep" | "success" | "error") => {
       osc.stop(ctx.currentTime + 0.25);
     }
   } catch (e) {
-    // Audio context may not be allowed before user interaction
+    // Trình duyệt có thể chưa cho phát âm thanh trước khi người dùng tương tác
   }
 };
 
@@ -139,24 +139,24 @@ export function SmartCounter() {
   const [isProcessingScan, setIsProcessingScan] = useState(false);
   const scanInputRef = useRef<HTMLInputElement>(null);
 
-  // Desk Active State
+  // Trạng thái đang làm việc tại quầy lưu thông
   const [currentReader, setCurrentReader] = useState<ScannedReader | null>(null);
   const [basket, setBasket] = useState<BasketItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Exit Pass & Return Slip Modal State
+  // Trạng thái hộp thoại hiển thị Phiếu mượn và Phiếu trả
   const [exitPassModalOpen, setExitPassModalOpen] = useState(false);
   const [exitPassData, setExitPassData] = useState<any>(null);
   const [returnSlipModalOpen, setReturnSlipModalOpen] = useState(false);
   const [returnSlipData, setReturnSlipData] = useState<ReturnSlipData | null>(null);
 
-  // Camera Dialog
+  // Hộp thoại bật Camera quét QR
   const [cameraOpen, setCameraOpen] = useState(false);
   const [isCameraRunning, setIsCameraRunning] = useState(false);
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const cameraFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Online Draft Approval & Physical Copy Verification Modal
+  // Hộp thoại duyệt phiếu mượn nháp online và đối chiếu bản sao sách vật lý
   const [draftApprovalModalOpen, setDraftApprovalModalOpen] = useState(false);
   const [targetDraftData, setTargetDraftData] = useState<any>(null);
   const [copyOverrides, setCopyOverrides] = useState<Record<number, string>>({});
@@ -178,7 +178,7 @@ export function SmartCounter() {
   const [pendingDraftsModalOpen, setPendingDraftsModalOpen] = useState(false);
   const [isRefreshingDrafts, setIsRefreshingDrafts] = useState(false);
 
-  // Mini Map Modal for shelf location
+  // Hộp thoại bản đồ Mini Map chỉ vị trí kệ sách
   const [miniMapOpen, setMiniMapOpen] = useState(false);
   const [miniMapTarget, setMiniMapTarget] = useState<{ location?: string; title?: string; cover?: string }>({});
 
@@ -187,7 +187,7 @@ export function SmartCounter() {
   const [dropBoxPendingCount, setDropBoxPendingCount] = useState(0);
   const [isRefreshingDropBox, setIsRefreshingDropBox] = useState(false);
 
-  // Recent 5 History Records for Quick Desk Audit
+  // 5 giao dịch gần nhất tại quầy để kiểm tra nhanh
   const [recentTransactions, setRecentTransactions] = useState<RecentTransaction[]>([]);
   const [workspaceTab, setWorkspaceTab] = useState<"basket" | "borrowing" | "documents">("basket");
 
@@ -214,9 +214,19 @@ export function SmartCounter() {
               : `PM-BRW-${String(r.id).padStart(4, "0")}-${suffix}`;
             deduped.push({ ...r, pass_code: passCode });
           }
-          if (deduped.length >= 5) break;
         }
-        setRecentTransactions(deduped);
+        const getLatestTs = (r: any) => {
+          const candidates = [r.return_date, r.drop_box_audited_at, r.drop_box_at, r.borrow_date];
+          let maxTs = 0;
+          for (const c of candidates) {
+            if (!c) continue;
+            const t = new Date(c).getTime();
+            if (!isNaN(t) && t > maxTs) maxTs = t;
+          }
+          return maxTs;
+        };
+        deduped.sort((a, b) => getLatestTs(b) - getLatestTs(a) || b.id - a.id);
+        setRecentTransactions(deduped.slice(0, 5));
       }
     } catch (e) {
       console.error(e);
@@ -265,19 +275,19 @@ export function SmartCounter() {
     fetchPendingDrafts();
     fetchDropBoxCount();
 
-    // Auto-sync pending online drafts & drop box count every 8 seconds
+    // Tự động đồng bộ phiếu nháp chờ duyệt và số lượng Hòm trả 24/7 mỗi 8 giây
     const syncInterval = setInterval(() => {
       fetchPendingDrafts();
       fetchDropBoxCount();
     }, 8000);
 
-    // Auto-focus input on mount
+    // Tự động đưa con trỏ vào ô quét mã khi mở quầy
     scanInputRef.current?.focus();
 
     return () => clearInterval(syncInterval);
   }, []);
 
-  // Global Keyboard Shortcuts (F2: focus scan, F9: complete, Escape: clear desk)
+  // Phím tắt toàn cục (F2: vào ô quét, F9: hoàn tất phiên, Esc: làm mới quầy)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F2") {
@@ -300,7 +310,7 @@ export function SmartCounter() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [basket, currentReader, isSubmitting]);
 
-  // Load Reader by Card Number
+  // Tải thông tin độc giả theo mã thẻ thư viện
   const loadReaderProfile = async (cardNumber: string, autoPopulateDraft = true) => {
     try {
       const cleanCode = cardNumber.trim();
@@ -334,7 +344,7 @@ export function SmartCounter() {
         setCurrentReader(readerData);
         playTone("beep");
 
-        // Automatically bind existing borrow items in basket to this newly scanned reader
+        // Tự động gắn các sách mượn đang có trong giỏ vào độc giả vừa quét thẻ
         setBasket(prev => {
           const hasBorrowItems = prev.some(it => it.actionType === "borrow" && !it.borrowerCardNumber);
           if (hasBorrowItems) {
@@ -352,7 +362,7 @@ export function SmartCounter() {
           return prev;
         });
 
-        // Automatically load verified draft books into basket so librarian can complete in 1-click
+        // Tự động nạp các sách đã đối chiếu từ phiếu nháp vào giỏ để thủ thư chốt 1 chạm
         if (autoPopulateDraft && data.activeDraft && data.activeDraft.items && data.activeDraft.items.length > 0) {
           const verifiedItems = data.activeDraft.items.filter((it: any) => it.copy_qr_code);
           if (verifiedItems.length > 0) {
@@ -460,7 +470,7 @@ export function SmartCounter() {
     setIsApprovingDraft(true);
     try {
       const draftCode = targetDraftData.draft.draft_code;
-      // Optimistically remove approved draft from pending queue immediately
+      // Xóa ngay phiếu nháp vừa duyệt khỏi hàng chờ trên giao diện
       setPendingDrafts(prev => prev.filter(d => d.draft_code !== draftCode));
 
       const res = await api.post(`/borrow/drafts/${encodeURIComponent(draftCode)}/approve`, {
@@ -526,7 +536,7 @@ export function SmartCounter() {
   const handleQuickApproveDraft = async (draftCode: string) => {
     try {
       setIsSubmitting(true);
-      // Optimistically remove from pending queue immediately
+      // Xóa ngay mục vừa xử lý khỏi hàng chờ trên giao diện
       setPendingDrafts(prev => prev.filter(d => d.draft_code !== draftCode));
 
       const res = await api.post(`/borrow/drafts/${encodeURIComponent(draftCode)}/approve`);
@@ -561,7 +571,7 @@ export function SmartCounter() {
     return found?.pass_code ? String(found.pass_code).replace(/^PASS-EXP-/i, "PM-BRW-") : null;
   };
 
-  // Add single active borrow item to Return Basket
+  // Thêm 1 cuốn đang mượn vào Giỏ nhận trả
   const addLoanToReturnBasket = (loan: any) => {
     if (basket.some(item => item.copyQr === loan.qr_code)) {
       toast.warning(`Ấn phẩm [${loan.qr_code}] đã có trong giỏ trả sách!`);
@@ -597,7 +607,7 @@ export function SmartCounter() {
     );
   };
 
-  // Add all active borrows of current reader to Return Basket
+  // Thêm toàn bộ sách đang mượn của độc giả hiện tại vào Giỏ nhận trả
   const handleReturnAllBorrows = () => {
     if (!currentReader?.activeBorrows || currentReader.activeBorrows.length === 0) return;
     let addedCount = 0;
@@ -656,7 +666,7 @@ export function SmartCounter() {
         return true;
       }
     } catch (err: any) {
-      // Fallback if synthesized slip
+      // Xử lý dự phòng nếu là phiếu mượn gom nhóm tự động
     }
 
     if (fallbackTx) {
@@ -715,7 +725,7 @@ export function SmartCounter() {
     return false;
   };
 
-  // Main Unified Scan Processor
+  // Bộ xử lý quét mã đa năng trung tâm (tự phân loại mã thẻ, sách, phiếu)
   const handleProcessCode = async (rawCode: string) => {
     const code = rawCode.trim();
     if (!code) return;
@@ -726,7 +736,7 @@ export function SmartCounter() {
     try {
       const upperCode = code.toUpperCase();
 
-      // 00. Check if code is an Official Return Slip (RT-...)
+      // 00. Kiểm tra xem mã có phải Phiếu trả chính thức (RT-...) không
       if (upperCode.startsWith("RT-")) {
         await handleOpenReturnSlipByCode(code);
         setIsProcessingScan(false);
@@ -734,7 +744,7 @@ export function SmartCounter() {
         return;
       }
 
-      // 0a. Check if code is an Official Borrow Slip (PM-BRW-... or PASS-EXP-...)
+      // 0a. Kiểm tra xem mã có phải Phiếu mượn chính thức (PM-BRW-... hoặc PASS-EXP-...) không
       if (upperCode.startsWith("PM-BRW-") || upperCode.startsWith("PASS-EXP-")) {
         await handleVerifyAndOpenBorrowSlip(code);
         setIsProcessingScan(false);
@@ -742,7 +752,7 @@ export function SmartCounter() {
         return;
       }
 
-      // 0. Check if code is a Draft Borrow Code (DRAFT-BRW-... or DRAFT-... or BRW-...)
+      // 0. Kiểm tra xem mã có phải Phiếu mượn nháp (DRAFT-BRW-... / DRAFT-... / BRW-...) không
       if (upperCode.startsWith("DRAFT-BRW-") || upperCode.startsWith("DRAFT-") || upperCode.startsWith("BRW-")) {
         await handleOpenDraftByCode(code);
         setIsProcessingScan(false);
@@ -750,7 +760,7 @@ export function SmartCounter() {
         return;
       }
 
-      // 0b. Check if code is a Reservation ticket code (TICKET-RES-... or RESV-...)
+      // 0b. Kiểm tra xem mã có phải Phiếu đặt trước (TICKET-RES-... hoặc RESV-...) không
       if (upperCode.startsWith("TICKET-RES-") || upperCode.startsWith("TICKET-") || upperCode.startsWith("RESV-") || upperCode.startsWith("RES-")) {
         const isLoaded = await loadReaderProfile(code, true);
         if (isLoaded) {
@@ -760,7 +770,7 @@ export function SmartCounter() {
         }
       }
 
-      // 1. Check if the code is definitely a Reader ID or user identifier
+      // 1. Kiểm tra xem mã có chắc chắn là mã thẻ Độc giả hay không
       const isExplicitReaderCode =
         upperCode.startsWith("LIB-RD-") ||
         upperCode.startsWith("RD-") ||
@@ -768,7 +778,7 @@ export function SmartCounter() {
         upperCode.startsWith("USER-") ||
         upperCode.startsWith("UID-");
 
-      // Or if no reader is currently active and it's not a book code:
+      // Hoặc nếu chưa chọn độc giả nào và mã quét không phải mã sách:
       const isPossibleReaderCode =
         !currentReader &&
         !upperCode.startsWith("QR-BK-") &&
@@ -784,7 +794,7 @@ export function SmartCounter() {
           scanInputRef.current?.focus();
           return;
         }
-        // If it was explicitly a reader format and failed, stop here
+        // Nếu đúng định dạng mã độc giả nhưng không tìm thấy thì dừng tại đây
         if (isExplicitReaderCode) {
           setIsProcessingScan(false);
           scanInputRef.current?.focus();
@@ -792,7 +802,7 @@ export function SmartCounter() {
         }
       }
 
-      // 2. Otherwise, check if code is a Book Copy QR
+      // 2. Ngược lại, kiểm tra xem mã có phải mã QR bản sao sách không
       const copyRes = await api.get(`/borrow/check-copy/${encodeURIComponent(code)}`);
       const copy = copyRes.data;
 
@@ -803,7 +813,7 @@ export function SmartCounter() {
         return;
       }
 
-      // Check if already in basket
+      // Kiểm tra xem bản sao sách đã có sẵn trong giỏ giao dịch chưa
       if (basket.some(item => item.copyQr === copy.qr_code)) {
         playTone("error");
         toast.warning(`Ấn phẩm [${copy.qr_code}] đã có trong giỏ xử lý lượt này!`);
@@ -811,7 +821,7 @@ export function SmartCounter() {
         return;
       }
 
-      // DECISION LOGIC: DROP BOX vs RETURN vs BORROW vs RESERVATION
+      // LOGIC PHÂN LUỒNG: HÒM TRẢ 24/7 vs NHẬN TRẢ vs MƯỢN MỚI vs ĐẶT TRƯỚC
       if (copy.is_drop_box_pending || copy.status === "returned_drop_box") {
         const borrowerCard = copy.borrower_card_number;
         const borrowerName = copy.borrower_name;
@@ -978,7 +988,7 @@ export function SmartCounter() {
         return;
       }
 
-      // Other statuses
+      // Các trạng thái sách khác (hư hỏng, mất, bảo trì...)
       playTone("error");
       toast.error(`Bản sao sách [${copy.qr_code}] đang ở trạng thái "${copy.status}", không thể lưu thông!`);
     } catch (error: any) {
@@ -1023,7 +1033,7 @@ export function SmartCounter() {
     toast.info("Đã làm mới quầy giao dịch.");
   };
 
-  // Complete Transaction Session (Batch process basket)
+  // Hoàn tất phiên giao dịch tại quầy (xử lý hàng loạt giỏ giao dịch)
   const handleCompleteSession = async () => {
     if (basket.length === 0) {
       toast.warning("Chưa có ấn phẩm nào trong giỏ giao dịch!");
@@ -1045,7 +1055,7 @@ export function SmartCounter() {
     try {
       let generatedReturnSlip: ReturnSlipData | null = null;
 
-      // 1. Process all RETURNS in ONE unified counter return session -> produces 1 Return Slip linking all original Borrow Slips
+      // 1. Xử lý tất cả sách TRẢ trong 1 phiên thống nhất -> xuất 1 Phiếu trả liên kết mọi Phiếu mượn gốc
       const returnItems = basket.filter(i => i.actionType === "return");
       if (returnItems.length > 0) {
         try {
@@ -1067,7 +1077,7 @@ export function SmartCounter() {
         }
       }
 
-      // 2. Process all RESERVATIONS fulfillment
+      // 2. Xử lý bàn giao các sách ĐẶT TRƯỚC
       const resvItems = basket.filter(i => i.actionType === "reservation");
       for (const item of resvItems) {
         try {
@@ -1107,7 +1117,7 @@ export function SmartCounter() {
         await fetchPendingDrafts();
       }
 
-      // 3. Process all DIRECT BORROWS
+      // 3. Xử lý các sách MƯỢN TRỰC TIẾP tại quầy
       for (const item of borrowItems) {
         try {
           await api.post("/borrow/borrow", {
@@ -1137,7 +1147,7 @@ export function SmartCounter() {
       } else {
         playTone("error");
         toast.error(`Có lỗi xảy ra trong phiên: ${errors.join("; ")}`);
-        // Refresh reader profile if reader still active
+        // Tải lại hồ sơ độc giả nếu vẫn đang chọn độc giả tại quầy
         if (currentReader) {
           loadReaderProfile(currentReader.card_number);
         }
@@ -1152,7 +1162,7 @@ export function SmartCounter() {
     }
   };
 
-  // Camera Scanner Functions
+  // Các hàm điều khiển camera quét mã QR
   const disableCameraStream = async () => {
     await stopHtml5QrcodeSafely(html5QrCodeRef, "smart-counter-camera");
     setIsCameraRunning(false);
@@ -1305,7 +1315,7 @@ export function SmartCounter() {
               e.preventDefault();
               handleProcessCode(scanInput);
             }}
-            className="flex flex-col sm:flex-row items-center gap-3"
+            className="flex flex-col xl:flex-row items-center gap-3"
           >
             <div className="relative flex-1 w-full">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-primary">
@@ -1337,20 +1347,20 @@ export function SmartCounter() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setBookDropModalOpen(true)}
-                className={`h-12 px-3.5 rounded-xl font-bold gap-2 text-xs shrink-0 cursor-pointer shadow-xs transition-colors ${
+                className={`h-11 sm:h-12 px-3 sm:px-3.5 rounded-xl font-bold gap-1.5 sm:gap-2 text-xs flex-1 xl:flex-none min-w-0 cursor-pointer shadow-xs transition-colors ${
                   dropBoxPendingCount > 0
                     ? "border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 animate-pulse"
                     : "border-border text-muted-foreground hover:bg-muted"
                 }`}
                 title="Mở hộp thoại kiểm kê & đối soát Hòm trả sách 24/7 ngoài giờ"
               >
-                <Inbox className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <span>Hòm Trả 24/7 ({dropBoxPendingCount})</span>
+                <Inbox className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="truncate">Hòm Trả 24/7 ({dropBoxPendingCount})</span>
               </Button>
 
               {pendingDrafts.length > 0 && (
@@ -1358,20 +1368,20 @@ export function SmartCounter() {
                   type="button"
                   variant="outline"
                   onClick={handleOpenPendingDraftsModal}
-                  className="h-12 px-3.5 rounded-xl font-bold gap-2 text-xs shrink-0 border-indigo-400 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer shadow-xs animate-pulse"
+                  className="h-11 sm:h-12 px-3 sm:px-3.5 rounded-xl font-bold gap-1.5 sm:gap-2 text-xs flex-1 xl:flex-none min-w-0 border-indigo-400 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer shadow-xs animate-pulse"
                   title="Xem hàng đợi độc giả đã gửi phiếu mượn online"
                 >
-                  <Zap className="h-4 w-4 text-indigo-600" />
-                  <span>Hàng Đợi Online ({pendingDrafts.length})</span>
+                  <Zap className="h-4 w-4 shrink-0 text-indigo-600" />
+                  <span className="truncate">Hàng Đợi Online ({pendingDrafts.length})</span>
                 </Button>
               )}
 
               <Button
                 type="submit"
                 disabled={!scanInput.trim() || isProcessingScan}
-                className="h-12 px-6 rounded-xl font-bold gap-2 text-sm shrink-0 w-full sm:w-auto shadow-xs cursor-pointer"
+                className="h-11 sm:h-12 px-4 sm:px-6 rounded-xl font-bold gap-2 text-sm flex-1 xl:flex-none xl:w-auto min-w-[110px] shadow-xs cursor-pointer"
               >
-                <Zap className="h-4 w-4" />
+                <Zap className="h-4 w-4 shrink-0" />
                 <span>Nạp Mã</span>
               </Button>
             </div>
@@ -2307,7 +2317,13 @@ export function SmartCounter() {
                   <TableCell className="py-2 font-mono text-muted-foreground">{tx.qr_code}</TableCell>
                   <TableCell className="py-2 font-medium text-foreground max-w-[200px] truncate">{tx.book_title}</TableCell>
                   <TableCell className="py-2 text-muted-foreground">{tx.reader_name} ({tx.card_number})</TableCell>
-                  <TableCell className="py-2 text-muted-foreground">{new Date(tx.borrow_date).toLocaleDateString("vi-VN")}</TableCell>
+                  <TableCell className="py-2 text-muted-foreground">
+                    {new Date(
+                      (tx as any).status === "returned" && (tx as any).return_date
+                        ? (tx as any).return_date
+                        : tx.borrow_date
+                    ).toLocaleDateString("vi-VN")}
+                  </TableCell>
                   <TableCell className="py-2">
                     {tx.pass_code ? (
                       <button

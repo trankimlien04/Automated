@@ -22,7 +22,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         return stored;
       }
     } catch (e) {
-      // Ignore localStorage errors
+      // Bỏ qua lỗi bộ nhớ cục bộ (localStorage)
     }
     return "light"; // Default to classic Athenaeum warm light theme
   });
@@ -48,7 +48,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       } else if (theme === "light") {
         activeIsDark = false;
       } else {
-        // System preference
+        // Tự động theo giao diện sáng/tối của hệ điều hành
         activeIsDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       }
 

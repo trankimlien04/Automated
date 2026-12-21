@@ -84,12 +84,12 @@ export function NotificationDispatchModal({
   const [smtpStatus, setSmtpStatus] = useState<SmtpStatus | null>(null);
   const [verifyingSmtp, setVerifyingSmtp] = useState(false);
 
-  // Test / direct email send state
+  // Trạng thái gửi email kiểm tra / gửi trực tiếp
   const [testEmail, setTestEmail] = useState("");
   const [testTemplate, setTestTemplate] = useState("due_reminder_t2");
   const [sendingTest, setSendingTest] = useState(false);
 
-  // SMTP configuration form state
+  // Trạng thái biểu mẫu cấu hình máy chủ email SMTP
   const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
   const [smtpPort, setSmtpPort] = useState("587");
   const [smtpSecure, setSmtpSecure] = useState("false");
@@ -99,7 +99,7 @@ export function NotificationDispatchModal({
   const [showSmtpPass, setShowSmtpPass] = useState(false);
   const [savingSmtp, setSavingSmtp] = useState(false);
 
-  // Preview state
+  // Trạng thái xem trước nội dung email
   const [previewItem, setPreviewItem] = useState<DispatchLogItem | null>(null);
 
   const fetchDispatches = async () => {

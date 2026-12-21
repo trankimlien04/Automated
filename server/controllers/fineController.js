@@ -152,7 +152,7 @@ exports.reportBookIncident = async (req, res) => {
         const targetCopyStatus = violationType === 'lost' ? 'lost' : 'damaged';
 
         if (rec.status === 'borrowing') {
-            // Apply temporary suspension as well if returned/reported past due date
+            // Áp dụng thêm thời gian tạm ngưng quyền mượn nếu trả/báo sự cố sau hạn trả
             await applyLateReturnSuspension(connection, rec.user_id, rec.due_date, new Date());
 
             await connection.execute(
@@ -163,7 +163,7 @@ exports.reportBookIncident = async (req, res) => {
                 "UPDATE book_copies SET status = ?, condition_note = ? WHERE id = ?",
                 [targetCopyStatus, (conditionNote || finalReason), rec.copy_id]
             );
-            // Resolve any stale overdue row for this record since copy is no longer unreturned overdue
+            // Đóng dòng quá hạn cũ của phiếu này vì bản sao đã được xử lý trả/ghi nhận sự cố
             await connection.execute(
                 "UPDATE fines SET status = 'paid', amount = 0, remediation_status = 'resolved', resolved_at = NOW(), paid_at = NOW() WHERE borrow_record_id = ? AND (violation_type = 'overdue' OR violation_type IS NULL)",
                 [borrowRecordId]
@@ -290,7 +290,7 @@ exports.resolveViolation = async (req, res) => {
             [noteText, processedBy, id]
         );
 
-        // If a replacement book or repaired copy is placed back on shelf
+        // Nếu sách thay thế hoặc sách đã sửa chữa được đưa lại lên kệ
         let copyRestored = false;
         if (restoreCopy && fine.book_copy_id && ['damaged', 'lost'].includes(fine.copy_status)) {
             await connection.execute(
@@ -304,8 +304,8 @@ exports.resolveViolation = async (req, res) => {
             copyRestored = true;
         }
 
-        // Re-evaluate multi-cause status AFTER clearing this violation!
-        // If reader still has OVERDUE books or SUSPENDED period or another PENDING_REMEDIATION,
+        // Đánh giá lại toàn bộ quyền mượn đa nguyên nhân SAU KHI đóng vi phạm này
+        // Nếu độc giả vẫn còn sách quá hạn, đang trong thời hạn tạm ngưng hoặc còn sách hỏng/mất khác chưa khắc phục,
         // eligibleToBorrow remains FALSE automatically.
         const updatedStatus = await getReaderCirculationStatus(fine.user_id, connection);
 
@@ -413,7 +413,7 @@ exports.earlyUnlockReader = async (req, res) => {
         }
         const targetUser = users[0];
 
-        // Ensure latest overdue state
+        // Đảm bảo đã cập nhật trạng thái quá hạn mới nhất
         await syncOverdueFines(targetUserId);
 
         const currentStatus = await getReaderCirculationStatus(targetUserId, connection);
@@ -422,7 +422,7 @@ exports.earlyUnlockReader = async (req, res) => {
             return res.status(404).json({ message: 'Không thể đánh giá trạng thái lưu thông của độc giả.' });
         }
 
-        // Rule 9: Mandatory obligation - Reader cannot borrow if still holding unreturned overdue books
+        // Quy tắc 9: Độc giả không được mượn thêm nếu vẫn đang giữ sách quá hạn chưa trả
         if (currentStatus.isOverdue) {
             await connection.rollback();
             return res.status(400).json({
@@ -431,7 +431,7 @@ exports.earlyUnlockReader = async (req, res) => {
             });
         }
 
-        // Rule 9: Pending physical remediation cannot be silently bypassed without supervisor exception
+        // Quy tắc 9: Không được bỏ qua sách hư hỏng/mất đang chờ khắc phục nếu chưa có ngoại lệ của quản lý
         if (currentStatus.isPendingRemediation && !forceOverride) {
             await connection.rollback();
             return res.status(400).json({

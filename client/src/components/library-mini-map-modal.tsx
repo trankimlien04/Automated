@@ -105,7 +105,7 @@ export async function fetchLibraryLayoutConfig(): Promise<LibraryLayoutConfig> {
       return normalized;
     }
   } catch {
-    // Fallback to cached layout when unauthenticated or offline
+    // Dùng sơ đồ lưu tạm nếu chưa đăng nhập hoặc mất kết nối
   }
   return loadLibraryLayoutConfig();
 }
@@ -198,7 +198,7 @@ export function LibraryMiniMapModal({
     loadLibraryLayoutConfig()
   );
 
-  // Sync active room & shelf whenever modal opens or target location changes
+  // Đồng bộ phòng và kệ đang chọn mỗi khi mở bản đồ hoặc đổi vị trí đích
   useEffect(() => {
     if (open) {
       setActiveRoomNum(parsed.roomNum);
@@ -207,7 +207,7 @@ export function LibraryMiniMapModal({
     }
   }, [open, parsed.roomNum, parsed.shelfNum]);
 
-  // Listen for layout config changes from anywhere in the app
+  // Lắng nghe sự kiện cập nhật sơ đồ kho từ các màn hình khác
   useEffect(() => {
     const handler = () => {
       setLayoutConfig(loadLibraryLayoutConfig());
@@ -216,7 +216,7 @@ export function LibraryMiniMapModal({
     return () => window.removeEventListener(LAYOUT_EVENT_NAME, handler);
   }, []);
 
-  // Fetch all books in the library when modal opens so the map always reflects newly added rooms/shelves/racks
+  // Tải toàn bộ sách khi mở bản đồ để luôn cập nhật các phòng/kệ/ngăn mới thêm
   useEffect(() => {
     if (!open) return;
     if (externalBooks && externalBooks.length > 0) {
@@ -232,7 +232,7 @@ export function LibraryMiniMapModal({
         setFetchedBooks(data);
       })
       .catch(() => {
-        // Fallback silently if offline
+        // Bỏ qua lỗi ngầm nếu mất kết nối mạng
       });
     return () => {
       mounted = false;
@@ -391,7 +391,7 @@ export function LibraryMiniMapModal({
   const isViewingTargetRoom = activeRoomNum === parsed.roomNum;
   const isViewingTargetShelf = isViewingTargetRoom && activeShelfNum === parsed.shelfNum;
 
-  // Librarian Maker actions inside Mini Map -> send approval proposals to Owner (Checker)
+  // Thao tác Thủ thư (Người đề xuất) trong Mini Map -> gửi phiếu đề xuất cho Chủ thư viện duyệt
   const handleAddRoomInMap = () => {
     const nextRoom = dynamicLayout.rooms.length + 1;
     void proposeWarehouseLayoutChange({

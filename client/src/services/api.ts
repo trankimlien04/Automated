@@ -11,7 +11,7 @@ const api = axios.create({
   },
 });
 
-// Auto attach JWT token to headers if it exists
+// Tự động đính kèm mã xác thực JWT vào header của mọi yêu cầu API nếu có
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("token");

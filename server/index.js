@@ -10,7 +10,7 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Serve uploaded files statically
+// Phục vụ tĩnh các tệp tin đã tải lên (thư mục uploads)
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -21,12 +21,12 @@ app.use('/uploads', (req, res, next) => {
     next();
 }, express.static(uploadsDir));
 
-// Test Route
+// Route kiểm tra kết nối máy chủ
 app.get('/api/health', (req, res) => {
     res.status(200).json({ status: 'success', message: 'Smart Library API is running' });
 });
 
-// Import Routes
+// Khai báo các nhóm đường dẫn API (Routes)
 const authRoutes = require('./routes/authRoutes');
 const bookRoutes = require('./routes/bookRoutes');
 const bookRequestRoutes = require('./routes/bookRequestRoutes');
@@ -69,12 +69,12 @@ app.use('/api/activity-logs', activityRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/upload', uploadRoutes);
 
-// 404 Not Found Handler
+// Xử lý lỗi 404 khi không tìm thấy đường dẫn API
 app.use((req, res) => {
     res.status(404).json({ success: false, message: `Tài nguyên không tồn tại: ${req.method} ${req.originalUrl}` });
 });
 
-// Centralized Error Handler
+// Bộ xử lý lỗi tập trung toàn hệ thống
 app.use((err, req, res, next) => {
     console.error('Unhandled Application Error:', err);
     res.status(err.status || 500).json({

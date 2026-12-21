@@ -271,7 +271,7 @@ async function dispatchSuspensionTransitionNotification({
     );
     const isNowSuspended = Boolean(new Date(newSuspendedUntil).getTime() > nowMs);
 
-    // Only emit when status genuinely transitions into SUSPENDED
+    // Chỉ gửi thông báo khi trạng thái thực sự chuyển sang tạm ngưng quyền mượn
     if (wasAlreadySuspended || !isNowSuspended) {
         return { skippedTransition: true, wasAlreadySuspended, isNowSuspended };
     }

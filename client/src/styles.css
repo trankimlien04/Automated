@@ -519,3 +519,29 @@
     margin: 0 !important;
   }
 }
+
+/* ============================================================================
+   MOBILE & TABLET RESPONSIVE TABLE SCROLL (ALL 4 ACTORS)
+   Gives tables generous width to swipe horizontally while allowing long text
+   cells to wrap cleanly inside their column without ever overlapping siblings.
+   ============================================================================ */
+@media screen and (max-width: 1023px) {
+  table {
+    min-width: 760px;
+    table-layout: auto;
+  }
+
+  table th {
+    white-space: nowrap;
+  }
+
+  table td {
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: break-word;
+  }
+
+  table td.font-mono {
+    white-space: nowrap;
+  }
+}

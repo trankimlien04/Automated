@@ -411,7 +411,7 @@ exports.broadcastNotification = async (req, res) => {
             const [users] = await db.execute('SELECT id FROM users WHERE role IN ("librarian", "admin") AND status = "active"');
             recipientIds = users.map(u => u.id);
         } else {
-            // all active users
+            // tất cả tài khoản đang hoạt động
             const [users] = await db.execute('SELECT id FROM users WHERE status = "active"');
             recipientIds = users.map(u => u.id);
         }

@@ -54,7 +54,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
   const [receiptData, setReceiptData] = useState<any | null>(null);
   const [showSelectedDetails, setShowSelectedDetails] = useState(false);
 
-  // Live copy preview & validation
+  // Xem trước thông tin bản sao sách và kiểm tra hợp lệ trực tiếp
   const [checkingCopy, setCheckingCopy] = useState(false);
   const [copyPreview, setCopyPreview] = useState<any | null>(null);
   const [copyLookupError, setCopyLookupError] = useState<string | null>(null);
@@ -119,7 +119,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
   );
   const ownQrList = myBorrowingBooks.map((b: any) => b.qr_code).filter(Boolean);
 
-  // Live search copy info when QR is entered
+  // Tự động tra cứu thông tin bản sao ngay khi nhập mã QR
   useEffect(() => {
     if (!normalizedQr) {
       setCheckingCopy(false);
@@ -202,7 +202,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
     return null;
   })();
 
-  // Multi-selection helpers
+  // Các hàm hỗ trợ chọn nhiều cuốn sách cùng lúc
   const toggleBookSelection = (b: any) => {
     const qr = String(b.qr_code || "").trim();
     if (!qr) return;
@@ -448,7 +448,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
     setIsCameraActive(false);
   };
 
-  // Helper to resolve receipt proof images list
+  // Hàm xử lý danh sách ảnh minh chứng biên nhận trả sách
   const receiptProofList: string[] = (() => {
     if (!receiptData) return [];
     if (Array.isArray(receiptData.proofImages) && receiptData.proofImages.length > 0) {
@@ -467,7 +467,7 @@ export function SmartBookDropModal({ open, onOpenChange, onSuccess, myBorrowingB
     return [];
   })();
 
-  // Stepper completion indicators
+  // Các chỉ báo hoàn thành từng bước (Stepper)
   const step1Done = effectiveSelectedQrs.length > 0 && (selectedBooks.length > 0 || isCopyEligible);
   const step2Done = proofImages.length > 0;
   const isFormValid = step1Done && step2Done && !checkingCopy && !isSubmitting;

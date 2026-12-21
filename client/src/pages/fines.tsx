@@ -117,13 +117,13 @@ export default function FinesPage() {
   const [loading, setLoading] = useState(true);
   const [filterMode, setFilterMode] = useState<"all" | "overdue" | "suspended" | "remediation" | "resolved">("all");
 
-  // Resolve incident modal state (Librarian / Admin / Owner)
+  // Trạng thái hộp thoại xử lý sự cố sách (Thủ thư / Quản trị viên / Chủ thư viện)
   const [resolveTarget, setResolveTarget] = useState<ViolationRecord | null>(null);
   const [remediationNote, setRemediationNote] = useState("");
   const [restoreCopy, setRestoreCopy] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
-  // Early unlock suspension modal state (Librarian / Admin / Owner)
+  // Trạng thái hộp thoại mở khóa quyền mượn sớm (Thủ thư / Quản trị viên / Chủ thư viện)
   const [earlyUnlockTarget, setEarlyUnlockTarget] = useState<{
     userId: number;
     readerName: string;

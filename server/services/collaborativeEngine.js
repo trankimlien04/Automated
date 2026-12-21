@@ -12,12 +12,12 @@
  * 2. Trọng số tương tác thực tế R(u, i) in [0.0, 5.0]:
  *    - Phản ánh trung thực hành vi đọc, không coi mọi lượt mượn đều như nhau.
  *    - Đánh giá sao rõ ràng: 1.0 -> 5.0 (verified reader: +0.2).
- *    - Mượn & trả sách nguyên vẹn đúng hạn: 3.8 điểm.
- *    - Mượn có gia hạn thêm thời gian: +0.4 / lần (tối đa 4.5).
- *    - Mượn nhưng trả quá hạn: 3.0 điểm.
+ *    - Mượn & trả sách nguyên vẹn đúng hạn: 3.6 điểm.
+ *    - Mượn có gia hạn thêm thời gian: +0.4 / lần (tối đa 4.8).
+ *    - Mượn nhưng trả quá hạn: 2.8 điểm.
  *    - Trả sách hư hại / mất: 1.5 điểm (damaged), 1.0 điểm (lost).
  *    - Đang mượn đọc tích cực: 4.0 điểm.
- *    - Đặt trước thành công / đang chờ xếp hàng: 3.2 điểm.
+ *    - Đặt trước xếp hàng / đã nhận sách: 3.2 - 3.8 điểm.
  *    - Hệ số thời gian (Recency decay): <= 30 ngày (x1.0), 31-90 ngày (x0.9), > 90 ngày (x0.8).
  * 
  * 3. Ma trận tương đồng Item-Item có Damping Factor (Shrinkage):
@@ -120,8 +120,8 @@ class CollaborativeEngine {
         }
 
         // 1. Tổng hợp ma trận User-Item Interaction Matrix: R(u, i)
-        // userItemMap: Map<userId, Map<bookId, score>>
-        // itemUserMap: Map<bookId, Map<userId, score>>
+        // Bảng điểm theo người dùng: Map<mã độc giả, Map<mã sách, điểm>>
+        // Bảng điểm theo đầu sách: Map<mã sách, Map<mã độc giả, điểm>>
         const userItemMap = new Map();
         const itemUserMap = new Map();
 
@@ -151,7 +151,7 @@ class CollaborativeEngine {
         }
 
         // 2. Tính toán ma trận độ tương đồng Item-Item (Item-Item Similarity Matrix)
-        // itemSimilarityMatrix: Map<bookId, Array<{ targetBookId, similarity, coReadersCount }>>
+        // Ma trận độ tương đồng giữa các đầu sách kèm số bạn đọc chung
         const itemSimilarityMatrix = new Map();
         const bookIds = Array.from(itemUserMap.keys());
 

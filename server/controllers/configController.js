@@ -9,7 +9,7 @@ const PUBLIC_READER_RULE_DEFAULTS = {
     block_reserve_when_suspended: '1',
 };
 
-// 0. Get public reader-facing circulation & discipline rules (Unauthenticated safe whitelist)
+// 0. Lấy nội quy lưu thông công khai cho độc giả (chỉ trả các tham số an toàn, không cần đăng nhập)
 exports.getPublicReaderRules = async (req, res) => {
     try {
         const keys = Object.keys(PUBLIC_READER_RULE_DEFAULTS);
@@ -31,7 +31,7 @@ exports.getPublicReaderRules = async (req, res) => {
     }
 };
 
-// 1. Get all current system configs
+// 1. Lấy toàn bộ cấu hình quy chế hiện hành của hệ thống
 exports.getConfigs = async (req, res) => {
     try {
         const [configs] = await db.execute('SELECT * FROM system_configs');
@@ -43,7 +43,7 @@ exports.getConfigs = async (req, res) => {
     }
 };
 
-// 2. Get list of config change requests (Maker - Checker history & queue)
+// 2. Lấy danh sách hàng đợi & lịch sử đề xuất thay đổi quy chế (Phê duyệt 2 cấp)
 exports.getConfigRequests = async (req, res) => {
     try {
         const query = `
@@ -67,7 +67,7 @@ exports.getConfigRequests = async (req, res) => {
     }
 };
 
-// 3. Admin proposes a new config change (Maker)
+// 3. Quản trị viên lập đề xuất thay đổi quy chế (Người lập)
 exports.proposeConfigChange = async (req, res) => {
     const { key_name, proposed_value, reason } = req.body;
     const requestedBy = req.user.id;
@@ -77,7 +77,7 @@ exports.proposeConfigChange = async (req, res) => {
     }
 
     try {
-        // Check if there is already a pending request for this key (BR-08)
+        // Kiểm tra xem tham số này đã có đề xuất đang chờ duyệt chưa (BR-08)
         const [pending] = await db.execute(
             'SELECT id FROM config_change_requests WHERE key_name = ? AND status = "pending"',
             [key_name]
@@ -89,24 +89,24 @@ exports.proposeConfigChange = async (req, res) => {
             });
         }
 
-        // Get current value
+        // Lấy giá trị đang áp dụng hiện tại
         const [current] = await db.execute('SELECT value FROM system_configs WHERE key_name = ?', [key_name]);
         const currentValue = current.length > 0 ? current[0].value : null;
 
-        // Insert new proposal
+        // Lưu đề xuất thay đổi mới vào hàng đợi
         const [result] = await db.execute(
             `INSERT INTO config_change_requests (key_name, current_value, proposed_value, reason, requested_by, status)
              VALUES (?, ?, ?, ?, ?, 'pending')`,
             [key_name, currentValue, String(proposed_value), reason || 'Đề xuất cập nhật tham số', requestedBy]
         );
 
-        // Record activity log
+        // Ghi nhật ký hoạt động
         await db.execute(
             'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
             [requestedBy, 'PROPOSE_CONFIG', 'config_change_requests', result.insertId, `Đề xuất đổi ${key_name} từ "${currentValue}" sang "${proposed_value}". Lý do: ${reason || 'N/A'}`]
         );
 
-        // Notify all owners
+        // Gửi thông báo tới toàn bộ Chủ thư viện
         const [owners] = await db.execute('SELECT id FROM users WHERE role = "owner" AND status = "active"');
         for (const owner of owners) {
             await db.execute(
@@ -129,7 +129,7 @@ exports.proposeConfigChange = async (req, res) => {
     }
 };
 
-// 4. Owner reviews (Approve / Reject) config proposal (Checker)
+// 4. Chủ thư viện xem xét (Duyệt / Từ chối) đề xuất quy chế (Người duyệt)
 exports.reviewConfigRequest = async (req, res) => {
     const { id } = req.params;
     const { action, review_note } = req.body; // action: 'approved' | 'rejected'
@@ -143,7 +143,7 @@ exports.reviewConfigRequest = async (req, res) => {
     await connection.beginTransaction();
 
     try {
-        // Find proposal and lock for update
+        // Tìm phiếu đề xuất và khóa dòng (FOR UPDATE) chống duyệt trùng
         const [requests] = await connection.execute(
             'SELECT * FROM config_change_requests WHERE id = ? FOR UPDATE',
             [id]
@@ -164,25 +164,25 @@ exports.reviewConfigRequest = async (req, res) => {
         const now = new Date();
 
         if (action === 'approved') {
-            // 1. Update system_configs (BR-09)
+            // 1. Cập nhật quy chế mới vào bảng system_configs (BR-09)
             await connection.execute(
                 'UPDATE system_configs SET value = ? WHERE key_name = ?',
                 [request.proposed_value, request.key_name]
             );
 
-            // 2. Update request record
+            // 2. Cập nhật trạng thái phiếu đề xuất
             await connection.execute(
                 'UPDATE config_change_requests SET status = "approved", reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?',
                 [reviewedBy, now, review_note || 'Đã phê duyệt', id]
             );
 
-            // 3. Log activity
+            // 3. Ghi nhật ký hoạt động
             await connection.execute(
                 'INSERT INTO activity_logs (user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
                 [reviewedBy, 'APPROVE_CONFIG', 'config_change_requests', id, `Chủ thư viện phê duyệt thay đổi "${request.key_name}" thành "${request.proposed_value}". Ghi chú: ${review_note || 'Không'}`]
             );
 
-            // 4. Send notification to requester
+            // 4. Gửi thông báo kết quả cho người đề xuất
             await connection.execute(
                 'INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, "info")',
                 [
@@ -192,7 +192,7 @@ exports.reviewConfigRequest = async (req, res) => {
                 ]
             );
 
-            // 5. Notify all librarians and admins
+            // 5. Thông báo cho toàn bộ Thủ thư và Quản trị viên
             const [staff] = await connection.execute(
                 'SELECT id FROM users WHERE role IN ("admin", "librarian") AND id != ? AND id != ? AND status = "active"',
                 [request.requested_by, reviewedBy]
@@ -208,7 +208,7 @@ exports.reviewConfigRequest = async (req, res) => {
                 );
             }
         } else {
-            // Rejected
+            // Nhánh từ chối đề xuất
             await connection.execute(
                 'UPDATE config_change_requests SET status = "rejected", reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?',
                 [reviewedBy, now, review_note || 'Bị từ chối', id]
@@ -243,7 +243,7 @@ exports.reviewConfigRequest = async (req, res) => {
     }
 };
 
-// Direct update disabled: enforce Maker - Checker regulation workflow
+// Tắt sửa trực tiếp: bắt buộc đi qua quy trình phê duyệt 2 cấp (Admin đề xuất -> Chủ thư viện duyệt)
 exports.updateConfigs = async (_req, res) => {
     return res.status(403).json({
         message: 'Không được phép cập nhật trực tiếp cấu hình quy chế! Mọi thay đổi phải đi qua quy trình Maker - Checker (Admin đề xuất qua /configs/propose và Chủ thư viện phê duyệt).'

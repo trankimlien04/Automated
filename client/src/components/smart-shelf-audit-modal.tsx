@@ -107,7 +107,7 @@ export function SmartShelfAuditModal({
   const [shelfCopyCounts, setShelfCopyCounts] = useState<Record<string, number>>({});
   const [rackCopyCounts, setRackCopyCounts] = useState<Record<string, number>>({});
 
-  // Scanned items during this audit session
+  // Danh sách bản sao đã quét trong phiên kiểm kê kệ này
   const [scannedCorrectMap, setScannedCorrectMap] = useState<Record<string, ShelfAuditCopyItem>>({});
   const [scannedMisplacedList, setScannedMisplacedList] = useState<ShelfAuditCopyItem[]>([]);
   const [lastScannedBanner, setLastScannedBanner] = useState<{
@@ -120,7 +120,7 @@ export function SmartShelfAuditModal({
   const [scanningSubmit, setScanningSubmit] = useState(false);
   const [activeTab, setActiveTab] = useState<"missing" | "correct" | "misplaced">("missing");
 
-  // Camera scanner state
+  // Trạng thái camera quét mã QR
   const [cameraActive, setCameraActive] = useState(false);
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const lastCameraScanRef = useRef<{ code: string; time: number }>({ code: "", time: 0 });
@@ -128,7 +128,7 @@ export function SmartShelfAuditModal({
 
   const targetLocation = `${selectedRoom} - ${selectedShelf} - ${selectedRack}`;
 
-  // Layout options based on LibraryLayoutConfig
+  // Danh sách lựa chọn phòng/kệ/ngăn theo cấu hình sơ đồ thư viện
   const layoutConfig = useMemo(() => loadLibraryLayoutConfig(), [open]);
   const roomOptions = useMemo(() => {
     const count = Math.max(3, layoutConfig.maxRoom || 3);
@@ -148,7 +148,7 @@ export function SmartShelfAuditModal({
     return Array.from({ length: count }, (_, i) => `Ngăn ${pad2(i + 1)}`);
   }, [layoutConfig, selectedRoom, selectedShelf]);
 
-  // Sync initialLocation when modal opens
+  // Đồng bộ vị trí kệ ban đầu khi mở hộp thoại kiểm kê
   useEffect(() => {
     if (open && initialLocation) {
       const parts = parseLocationParts(initialLocation);
@@ -158,7 +158,7 @@ export function SmartShelfAuditModal({
     }
   }, [open, initialLocation]);
 
-  // Fetch expected copies whenever targetLocation changes while modal is open
+  // Tải danh sách bản sao dự kiến mỗi khi đổi vị trí kệ cần kiểm kê
   const fetchShelfAuditLocation = async (locStr: string) => {
     setLoadingLocation(true);
     try {
@@ -169,7 +169,7 @@ export function SmartShelfAuditModal({
       setBorrowedOrLockedCopies(res.data.borrowedOrLockedCopies || []);
       setShelfCopyCounts(res.data.shelfCopyCounts || {});
       setRackCopyCounts(res.data.rackCopyCounts || {});
-      // Reset session scans when switching rack
+      // Làm mới danh sách đã quét khi chuyển sang ngăn kệ khác
       setScannedCorrectMap({});
       setScannedMisplacedList([]);
       setLastScannedBanner(null);
@@ -190,7 +190,7 @@ export function SmartShelfAuditModal({
     }
   }, [open, targetLocation]);
 
-  // Stop camera helper
+  // Hàm dừng camera an toàn
   const stopCameraScanner = async () => {
     await stopHtml5QrcodeSafely(html5QrCodeRef, "shelf-audit-camera-reader");
     setCameraActive(false);
@@ -230,7 +230,7 @@ export function SmartShelfAuditModal({
     }, 150);
   };
 
-  // Process a scanned QR code
+  // Xử lý mã QR bản sao vừa quét được
   const handleScanCode = async (rawCode?: string) => {
     const codeToScan = (rawCode ?? qrInput).trim();
     if (!codeToScan) return;
@@ -280,7 +280,7 @@ export function SmartShelfAuditModal({
     }
   };
 
-  // Computed lists
+  // Các danh sách tính toán tổng hợp kết quả kiểm kê
   const correctPlacedList = useMemo(() => {
     return Object.values(scannedCorrectMap);
   }, [scannedCorrectMap]);

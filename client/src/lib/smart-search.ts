@@ -50,13 +50,13 @@ export function normalizeVi(str?: string | null): string {
 export function phoneticViWord(word: string): string {
   if (!word || word.length < 2) return word;
   let w = word;
-  // Normalize initial consonants
+  // Chuẩn hóa phụ âm đầu tiếng Việt (c/k/q, d/gi/r, s/x...)
   w = w.replace(/^(tr)/, "ch");
   w = w.replace(/^(s)/, "x");
   w = w.replace(/^(gi|r)/, "d");
-  // Normalize vowel y -> i
+  // Chuẩn hóa nguyên âm y -> i
   w = w.replace(/y/g, "i");
-  // Normalize ending consonants (c <-> t, ch <-> t, ng <-> n, nh <-> n)
+  // Chuẩn hóa âm cuối gần giống nhau (c <-> t, ch <-> t, ng <-> n, nh <-> n)
   w = w.replace(/(ch|c)$/, "t");
   w = w.replace(/(ng|nh)$/, "n");
   return w;
@@ -107,17 +107,17 @@ function isWordTypoMatch(qWord: string, tWord: string): { matched: boolean; sim:
   if (!qWord || !tWord) return { matched: false, sim: 0 };
   if (qWord === tWord) return { matched: true, sim: 1.0 };
 
-  // Prefix match for last word being typed (e.g. "mat bi" -> "mat biec")
+  // Khớp tiền tố cho từ cuối đang gõ dở (vd: "mat bi" -> "mat biec")
   if (tWord.startsWith(qWord) && qWord.length >= 2) {
     return { matched: true, sim: 0.92 };
   }
 
-  // Vietnamese phonetic equivalence (e.g. "mac" == "mat", "biet" == "biec")
+  // Khớp tương đương phát âm tiếng Việt (vd: "mac" == "mat", "biet" == "biec")
   if (qWord.length >= 2 && tWord.length >= 2 && phoneticViWord(qWord) === phoneticViWord(tWord)) {
     return { matched: true, sim: 0.94 };
   }
 
-  // Keyboard edit distance tolerance (must share first character to avoid random false positives)
+  // Chấp nhận sai lỗi gõ phím nhỏ (bắt buộc trùng ký tự đầu để tránh khớp nhầm)
   if (qWord.length >= 3 && tWord.length >= 3 && qWord[0] === tWord[0]) {
     const dist = damerauLevenshtein(qWord, tWord);
     const maxLen = Math.max(qWord.length, tWord.length);
@@ -155,7 +155,7 @@ function matchContiguousWindowFuzzy(queryTokens: string[], targetWords: string[]
     }
     if (allMatched) {
       const avgSim = sumSim / k;
-      // Bonus if match starts at the beginning of the title
+      // Cộng điểm thưởng nếu khớp ngay từ đầu tên sách
       const posBonus = start === 0 ? 0.04 : 0;
       bestWindowSim = Math.max(bestWindowSim, Math.min(0.98, avgSim + posBonus));
     }

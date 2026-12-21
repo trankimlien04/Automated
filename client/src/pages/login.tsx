@@ -85,7 +85,7 @@ export default function LoginPage() {
     cardNumber?: string | null;
   } | null>(null);
 
-  // Forgot password modal state
+  // Trạng thái hộp thoại Quên mật khẩu (xác thực OTP)
   const [forgotDialogOpen, setForgotDialogOpen] = useState(false);
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
   const [forgotEmail, setForgotEmail] = useState("");
@@ -120,7 +120,7 @@ export default function LoginPage() {
         }
       })
       .catch(() => {
-        // Keep safe defaults if backend is unavailable
+        // Giữ cấu hình mặc định an toàn nếu chưa kết nối được máy chủ
       });
     return () => {
       cancelled = true;

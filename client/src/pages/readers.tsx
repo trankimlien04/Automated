@@ -106,7 +106,7 @@ export default function ReadersPage() {
     setLoading(true);
     try {
       const response = await api.get("/users");
-      // Filter ONLY readers to show in this view
+      // Chỉ lọc các tài khoản có vai trò Độc giả để hiển thị ở trang này
       const readers = response.data.filter((u: User) => u.role === "reader");
       setReadersList(readers);
     } catch (error) {
